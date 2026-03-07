@@ -14,7 +14,10 @@ const reviewRoutes = require("./routes/reviewRoutes");
 const app = express();
 
 app.use(express.json());
-app.use(cors());
+app.use(cors({
+  origin: "*", // Abhi ke liye testing ke liye star rakhte hain
+  credentials: true
+}));
 
 // Routes
 app.use("/api/auth", authRoutes);
