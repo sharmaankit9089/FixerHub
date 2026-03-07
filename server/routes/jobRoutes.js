@@ -3,19 +3,19 @@ const router = express.Router();
 
 // Destructuring is key here to match the named exports in middleware
 const { protect, authorize } = require("../middleware/authMiddleware");
-const { 
-  createJob, 
-  getMyJobs, 
-  getAvailableJobs, 
-  markWorkDone, 
-  completeJob 
-} = require("../controllers/jobController");
-
+const { createJob, getMyJobs, getAvailableJobs, markWorkDone, completeJob, updateJob } = require("../controllers/jobController");
 router.post(
   "/create",
   protect,
   authorize("customer"),
   createJob
+);
+
+router.put(
+  "/update/:jobId",
+  protect,
+  authorize("customer"),
+  updateJob
 );
 
 router.get(

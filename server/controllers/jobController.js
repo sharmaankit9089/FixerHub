@@ -5,7 +5,6 @@ const Application = require("../models/Application");
 exports.createJob = async (req, res) => {
   try {
     const { title, description, budget, professionRequired, pincode } = req.body;
-
     const job = new Job({
       customer: req.user._id,
       title,
@@ -14,23 +13,40 @@ exports.createJob = async (req, res) => {
       professionRequired,
       pincode,
     });
-
     await job.save();
-
     res.status(201).json({ message: "Job posted successfully", job });
-
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }
 };
 
+// YAHAN CHANGE KIYA HAI (Added applicationCount)
 exports.getMyJobs = async (req, res) => {
   try {
-    const jobs = await Job.find({ customer: req.user._id })
-      .sort({ createdAt: -1 });
+    const jobs = await Job.find({ customer: req.user._id }).sort({ createdAt: -1 }).lean();
 
-    res.json(jobs);
+    const jobsWithCounts = await Promise.all(
+      jobs.map(async (job) => {
+        const count = await Application.countDocuments({ job: job._id, status: "pending" });
+        
+        const acceptedApp = await Application.findOne({ job: job._id, status: "accepted" })
+          .populate("fixer", "name email mobile address city pincode profession");
+          
+        // NAYA: Completed job ke liye review fetch karein
+        let review = null;
+        if (job.status === "completed") {
+          review = await Review.findOne({ job: job._id }).lean();
+        }
 
+        return { 
+          ...job, 
+          applicationCount: count, 
+          acceptedFixer: acceptedApp ? acceptedApp.fixer : null,
+          review // <-- Review data attach kar diya
+        };
+      })
+    );
+    res.json(jobsWithCounts);
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }
@@ -39,15 +55,34 @@ exports.getMyJobs = async (req, res) => {
 exports.getAvailableJobs = async (req, res) => {
   try {
     const fixer = req.user;
-
     const jobs = await Job.find({
       professionRequired: fixer.profession,
       pincode: fixer.pincode,
       status: "open"
     }).sort({ createdAt: -1 });
-
     res.json(jobs);
+  } catch (error) {
+    res.status(500).json({ message: "Server Error", error });
+  }
+};
 
+exports.updateJob = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const { title, description, budget, professionRequired, pincode } = req.body;
+    const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
+    if (job.status !== "open") return res.status(400).json({ message: "Cannot edit an active job" });
+
+    job.title = title || job.title;
+    job.description = description || job.description;
+    job.budget = budget || job.budget;
+    job.professionRequired = professionRequired || job.professionRequired;
+    job.pincode = pincode || job.pincode;
+    
+    await job.save();
+    res.json({ message: "Job updated successfully", job });
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }
@@ -57,45 +92,39 @@ exports.completeJob = async (req, res) => {
   try {
     const { jobId } = req.params;
     const { rating, comment } = req.body;
-
     const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
+    if (job.status !== "awaiting-confirmation") return res.status(400).json({ message: "Job not in progress" });
 
-    if (!job) {
-      return res.status(404).json({ message: "Job not found" });
-    }
+    const acceptedApplication = await Application.findOne({ job: jobId, status: "accepted" });
+    if (!acceptedApplication) return res.status(400).json({ message: "No accepted fixer" });
 
-    if (job.customer.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Unauthorized" });
-    }
-
-    if (job.status !== "awaiting-confirmation") {
-      return res.status(400).json({ message: "Job not in progress" });
-    }
-
-    const acceptedApplication = await Application.findOne({
-      job: jobId,
-      status: "accepted",
-    });
-
-    if (!acceptedApplication) {
-      return res.status(400).json({ message: "No accepted fixer" });
-    }
-
+    // Review Create karna
     const review = new Review({
       job: jobId,
       fixer: acceptedApplication.fixer,
       customer: req.user._id,
-      rating,
+      rating: Number(rating),
       comment,
     });
-
     await review.save();
+    
+    // YAHAN FIXER KI RATING UPDATE HOGI
+    const User = require("../models/User"); // User model import
+    const fixerUser = await User.findById(acceptedApplication.fixer);
+    if (fixerUser) {
+      const newTotal = fixerUser.totalReviews + 1;
+      const newAvg = ((fixerUser.averageRating * fixerUser.totalReviews) + Number(rating)) / newTotal;
+      
+      fixerUser.totalReviews = newTotal;
+      fixerUser.averageRating = Number(newAvg.toFixed(1)); // 4.5, 3.8 is format me
+      await fixerUser.save();
+    }
 
     job.status = "completed";
     await job.save();
-
     res.json({ message: "Job completed and review submitted." });
-
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }
@@ -104,22 +133,13 @@ exports.completeJob = async (req, res) => {
 exports.markWorkDone = async (req, res) => {
   try {
     const { jobId } = req.params;
-
     const job = await Job.findById(jobId);
-
-    if (!job) {
-      return res.status(404).json({ message: "Job not found" });
-    }
-
-    if (job.status !== "in-progress") {
-      return res.status(400).json({ message: "Job not in progress" });
-    }
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    if (job.status !== "in-progress") return res.status(400).json({ message: "Job not in progress" });
 
     job.status = "awaiting-confirmation";
     await job.save();
-
-    res.json({ message: "Marked as work completed. Waiting for customer confirmation." });
-
+    res.json({ message: "Marked as work completed." });
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }

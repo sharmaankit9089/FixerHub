@@ -79,10 +79,18 @@ exports.register = asyncHandler(async (req, res) => {
 
 // @route POST /api/auth/login
 exports.login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  // NAYA: Frontend se 'role' bhi aayega
+  const { email, password, role } = req.body;
 
   const user = await User.findOne({ email });
 
+  // NAYA LOGIC: Agar user mil gaya par role match nahi hua
+  if (user && user.role !== role) {
+    res.status(403);
+    throw new Error(`Please switch to the '${user.role === 'customer' ? 'User' : 'Fixer'}' tab to login.`);
+  }
+
+  // Baaki purana logic (Password check aur token generate)
   if (user && (await user.matchPassword(password))) {
     const token = jwt.sign(
       { id: user._id, role: user.role },
@@ -92,10 +100,79 @@ exports.login = asyncHandler(async (req, res) => {
 
     res.json({
       token,
-      user: { id: user._id, name: user.name, role: user.role },
+      user: { 
+        id: user._id, 
+        name: user.name, 
+        email: user.email, 
+        role: user.role, 
+        mobile: user.mobile,       
+        address: user.address,     
+        city: user.city,           
+        pincode: user.pincode, 
+        profession: user.profession,
+        averageRating: user.averageRating,
+        totalReviews: user.totalReviews
+      },
     });
   } else {
     res.status(401);
     throw new Error("Invalid email or password");
   }
 });
+
+
+
+// @route PUT /api/auth/profile
+// @desc  Update user profile
+exports.updateProfile = async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: "User not authorized" });
+    }
+
+    // Jo data update karna hai usko ek object mein daal liya
+    const updateData = {
+      name: req.body.name,
+      mobile: req.body.mobile,
+      address: req.body.address,
+      city: req.body.city,
+      pincode: req.body.pincode,
+    };
+
+    // Agar role fixer hai tabhi profession update hoga
+    if (req.user.role === 'fixer') {
+      updateData.profession = req.body.profession;
+    }
+
+    // findByIdAndUpdate direct DB me update karta hai (Bina password hook ko chede)
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: updateData },
+      { new: true, runValidators: true } // new: true ensures humein updated data wapas mile
+    ).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Frontend ko naya data bhej diya
+    return res.json({
+      _id: updatedUser._id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      role: updatedUser.role,
+      mobile: updatedUser.mobile,
+      address: updatedUser.address,
+      city: updatedUser.city,
+      pincode: updatedUser.pincode,
+      profession: updatedUser.profession,
+      averageRating: updatedUser.averageRating, 
+      totalReviews: updatedUser.totalReviews   
+    });
+
+  } catch (error) {
+    console.error("================ UPDATE PROFILE ERROR ================");
+    console.error(error);
+    return res.status(500).json({ message: "Server Error: Failed to update profile" });
+  }
+};

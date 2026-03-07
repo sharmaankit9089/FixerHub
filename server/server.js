@@ -1,16 +1,15 @@
-// 1. SABSE PEHLE DOTENV LOAD KAREIN
-require("dotenv").config(); 
-
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 
-// 2. USKE BAAD ROUTES IMPORT KAREIN
+require("dotenv").config();
+
 const { errorHandler } = require("./middleware/errorMiddleware");
 const authRoutes = require("./routes/authRoutes");
 const jobRoutes = require("./routes/jobRoutes");
-// const applicationRoutes = require("./routes/applicationRoutes");
-// const reviewRoutes = require("./routes/reviewRoutes");
+// IN DONO LINES SE // HATA DEIN:
+const applicationRoutes = require("./routes/applicationRoutes");
+const reviewRoutes = require("./routes/reviewRoutes");
 
 const app = express();
 
@@ -20,10 +19,10 @@ app.use(cors());
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/jobs", jobRoutes);
-// app.use("/api/applications", applicationRoutes);
-// app.use("/api/reviews", reviewRoutes);
+// IN DONO LINES SE BHI // HATA DEIN:
+app.use("/api/applications", applicationRoutes);
+app.use("/api/reviews", reviewRoutes);
 
-// Error Handler (Must be after routes)
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;

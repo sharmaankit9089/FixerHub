@@ -5,37 +5,23 @@ const {
   applyToJob,
   getApplicationsForJob,
   updateApplicationStatus,
-  getMyApplications
+  getMyApplications,
+  fixerRespondToCounter // ISE IMPORT KAREIN
 } = require("../controllers/applicationController");
 
 const { protect, authorize } = require("../middleware/authMiddleware");
 
-router.post(
-  "/apply",
-  protect,
-  authorize("fixer"),
-  applyToJob
-);
+router.post("/apply", protect, authorize("fixer"), applyToJob);
+router.get("/job/:jobId", protect, authorize("customer"), getApplicationsForJob);
+router.put("/:applicationId", protect, authorize("customer"), updateApplicationStatus);
+router.get("/my", protect, authorize("fixer"), getMyApplications);
 
-router.get(
-  "/job/:jobId",
-  protect,
-  authorize("customer"),
-  getApplicationsForJob
-);
-
+// NAYA ROUTE ADD KIYA
 router.put(
-  "/:applicationId",
-  protect,
-  authorize("customer"),
-  updateApplicationStatus
-);
-
-router.get(
-  "/my",
+  "/:applicationId/counter",
   protect,
   authorize("fixer"),
-  getMyApplications
+  fixerRespondToCounter
 );
 
 module.exports = router;
