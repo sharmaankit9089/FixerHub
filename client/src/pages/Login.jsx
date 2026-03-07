@@ -16,19 +16,27 @@ function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await API.post("/auth/login", formData);
+      // NAYA: API request mein `role` bhi bhej rahe hain
+      const payload = {
+        ...formData,
+        role: activeRole 
+      };
+
+      const res = await API.post("/auth/login", payload);
       localStorage.setItem("token", res.data.token);
       localStorage.setItem("user", JSON.stringify(res.data.user));
 
       toast.success(`Welcome back!`);
       navigate("/dashboard");
     } catch (error) {
+      // Backend se jo dynamic error aayega (jaise "Please switch tab...") wo yahan dikhega
       toast.error(error.response?.data?.message || "Invalid Credentials");
     }
   };
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#f8fafc] px-4">
+      {/* Role Selection Tabs */}
       <div className="flex bg-white p-1 rounded-full shadow-sm mb-8 border border-gray-100">
         <button onClick={() => setActiveRole("customer")} className={`px-8 py-2 rounded-full font-medium transition-all ${activeRole === "customer" ? "bg-[#9333ea] text-white shadow-md" : "text-gray-500"}`}>User</button>
         <button onClick={() => setActiveRole("fixer")} className={`px-8 py-2 rounded-full font-medium transition-all ${activeRole === "fixer" ? "bg-[#9333ea] text-white shadow-md" : "text-gray-500"}`}>Fixer</button>
@@ -54,11 +62,11 @@ function Login() {
             </button>
           </div>
 
-          <button type="submit" className="w-full bg-[#9333ea] text-white font-bold py-4 rounded-2xl hover:bg-[#7e22ce] transition-all">Log In</button>
+          <button type="submit" className="w-full bg-[#9333ea] text-white font-bold py-4 rounded-2xl hover:bg-[#7e22ce] transition-all active:scale-[0.98]">Log In</button>
         </form>
 
         <div className="mt-8 text-center text-gray-500 text-sm">
-          Don't have an account? <Link to="/register" className="text-[#9333ea] font-bold">Create one</Link>
+          Don't have an account? <Link to="/register" className="text-[#9333ea] font-bold hover:underline">Create one</Link>
         </div>
       </div>
     </div>

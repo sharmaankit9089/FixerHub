@@ -1,425 +1,584 @@
 import { useEffect, useState } from "react";
 import API from "../utils/axios";
+import { User, Plus, Edit3, Clock, Activity, CheckCircle2, MapPin, Briefcase, X, Search, MessageSquareWarning, Star, Phone, Home } from "lucide-react";
+import toast from "react-hot-toast";
 
 function Dashboard() {
   const user = JSON.parse(localStorage.getItem("user"));
+  const isFixer = user?.role === "fixer";
+
+  // DYNAMIC THEME LOGIC
+  const theme = {
+    primaryBg: isFixer ? "bg-blue-600" : "bg-[#9333ea]",
+    primaryHover: isFixer ? "hover:bg-blue-700" : "hover:bg-[#7e22ce]",
+    primaryText: isFixer ? "text-blue-600" : "text-[#9333ea]",
+    lightBg: isFixer ? "bg-blue-50" : "bg-purple-50",
+    lightBorder: isFixer ? "border-blue-100" : "border-purple-100",
+    focusRing: isFixer ? "focus:border-blue-500 focus:ring-blue-500/20" : "focus:border-[#9333ea] focus:ring-[#9333ea]/20",
+    avatarIcon: isFixer ? <Briefcase size={40} /> : <User size={40} />
+  };
 
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
-  const [selectedJobId, setSelectedJobId] = useState(null);
-  const [showForm, setShowForm] = useState(false);
   const [myApplications, setMyApplications] = useState([]);
-  const [reviews, setReviews] = useState([]);
+  
+  const [activeTab, setActiveTab] = useState("pending");
+  const [isJobModalOpen, setIsJobModalOpen] = useState(false);
+  const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [isAppsModalOpen, setIsAppsModalOpen] = useState(false);
+  const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
+  const [selectedJob, setSelectedJob] = useState(null);
 
-  const [newJob, setNewJob] = useState({
-    title: "",
-    description: "",
-    budget: "",
-    professionRequired: "",
-    pincode: "",
+  const [newJob, setNewJob] = useState({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
+  const [editJobForm, setEditJobForm] = useState({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
+  const [applyForm, setApplyForm] = useState({ quote: "", pitch: "" });
+  const [reviewForm, setReviewForm] = useState({ rating: 0, comment: "" });
+  const [hoverRating, setHoverRating] = useState(0);
+  const [activeCounterId, setActiveCounterId] = useState(null);
+  const [counterForm, setCounterForm] = useState({ quote: "", message: "" });
+
+  const [profileForm, setProfileForm] = useState({
+    name: user?.name || "",
+    mobile: user?.mobile || "",
+    address: user?.address || "",
+    city: user?.city || "",
+    pincode: user?.pincode || "",
+    profession: user?.profession || "",
   });
 
   useEffect(() => {
-    if (user?.role === "customer") {
-      fetchJobs();
-      fetchReviews();
-    }
-
-    if (user?.role === "fixer") {
-      fetchAvailableJobs();
-      fetchMyApplications();
-    }
+    fetchData();
   }, []);
 
-  // ================= CUSTOMER JOBS =================
-
-  const fetchJobs = async () => {
+  const fetchData = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
     try {
-      const res = await API.get("/jobs/my-jobs", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setJobs(res.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const completeJob = async (jobId) => {
-    const rating = prompt("Enter rating (1-5):");
-    const comment = prompt("Enter review comment:");
-
-    if (!rating || !comment) return;
-
-    try {
-      await API.put(
-        `/jobs/complete/${jobId}`,
-        { rating, comment },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
-
-      alert("Job completed successfully!");
-      fetchJobs();
-      setApplications([]);
-    } catch (error) {
-      alert(error.response?.data?.message || "Error");
-    }
-  };
-
-  // ================= FIXER JOB FEED =================
-
-  const fetchReviews = async () => {
-    try {
-      const res = await API.get("/reviews/my", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setReviews(res.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const fetchAvailableJobs = async () => {
-    try {
-      const res = await API.get("/jobs/available", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setJobs(res.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  // ================= POST JOB =================
-
-  const handleJobChange = (e) => {
-    setNewJob({
-      ...newJob,
-      [e.target.name]: e.target.value,
-    });
-  };
-
-  const handleJobSubmit = async () => {
-    try {
-      await API.post("/jobs/create", newJob, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      alert("Job posted successfully");
-      setShowForm(false);
-      fetchJobs();
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  // ================= VIEW APPLICATIONS =================
-
-  const viewApplications = async (jobId) => {
-    try {
-      const res = await API.get(`/applications/job/${jobId}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setApplications(res.data);
-      setSelectedJobId(jobId);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const updateApplicationStatus = async (applicationId, status) => {
-    try {
-      await API.put(
-        `/applications/${applicationId}`,
-        { status },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
-
-      alert(`Application ${status}`);
-      viewApplications(selectedJobId);
-      fetchJobs();
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  // ================= FIXER APPLICATIONS =================
-
-  const applyToJob = async (jobId) => {
-    const quote = prompt("Enter your quote:");
-    const pitch = prompt("Enter your pitch:");
-
-    if (!quote || !pitch) return;
-
-    try {
-      await API.post(
-        "/applications/apply",
-        { jobId, quote, pitch },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
-
-      alert("Applied successfully");
-      fetchAvailableJobs();
-      fetchMyApplications();
-    } catch (error) {
-      alert(error.response?.data?.message || "Error");
-    }
-  };
-
-  const fetchMyApplications = async () => {
-    try {
-      const res = await API.get("/applications/my", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setMyApplications(res.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const retryApplication = async (jobId) => {
-    const quote = prompt("Enter new quote:");
-    const pitch = prompt("Enter updated pitch:");
-
-    if (!quote || !pitch) return;
-
-    try {
-      await API.post(
-        "/applications/apply",
-        { jobId, quote, pitch },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
-
-      alert("Application retried.");
-      fetchMyApplications();
-      fetchAvailableJobs();
-    } catch (error) {
-      alert(error.response?.data?.message || "Error");
-    }
-  };
-
-  const markWorkDone = async (jobId) => {
-  try {
-    await API.put(
-      `/jobs/work-done/${jobId}`,
-      {},
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      if (user?.role === "customer") {
+        const res = await API.get("/jobs/my-jobs", config);
+        setJobs(res.data);
+      } else if (user?.role === "fixer") {
+        const availRes = await API.get("/jobs/available", config);
+        const appsRes = await API.get("/applications/my", config);
+        setJobs(availRes.data);
+        setMyApplications(appsRes.data);
       }
-    );
+    } catch (error) {
+      if (error.response?.status === 401) toast.error("Session expired. Please login again.");
+    }
+  };
 
-    alert("Work marked as completed.");
-    fetchMyApplications();
+  const handlePostJob = async (e) => {
+    e.preventDefault();
+    try {
+      await API.post("/jobs/create", newJob);
+      toast.success("Task posted successfully!");
+      setIsJobModalOpen(false);
+      setNewJob({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
+      fetchData();
+    } catch (error) {
+      toast.error("Failed to post task");
+    }
+  };
 
-  } catch (error) {
-    alert(error.response?.data?.message || "Error");
-  }
-};
+  const handleApply = async (e) => {
+    e.preventDefault();
+    try {
+      await API.post("/applications/apply", { jobId: selectedJob._id, ...applyForm });
+      toast.success("Bid sent!");
+      setIsApplyModalOpen(false);
+      setApplyForm({ quote: "", pitch: "" });
+      fetchData(); 
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to apply");
+    }
+  };
+
+  const updateAppStatus = async (appId, status, counterQuote = null, counterMessage = null) => {
+    try {
+      await API.put(`/applications/${appId}`, { status, counterQuote, counterMessage });
+      toast.success(status === "counter-offered" ? "Counter Offer Sent!" : `Application ${status}`);
+      setActiveCounterId(null);
+      if (selectedJob) {
+        const config = { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } };
+        const res = await API.get(`/applications/job/${selectedJob._id}`, config);
+        setApplications(res.data);
+      }
+      fetchData();
+    } catch (error) {
+      toast.error("Error updating status");
+    }
+  };
+
+  const handleFixerCounterResponse = async (appId, action) => {
+    try {
+      const res = await API.put(`/applications/${appId}/counter`, { action });
+      toast.success(res.data.message);
+      fetchData();
+    } catch (error) {
+      toast.error("Failed to process action");
+    }
+  };
+
+  const markFixerWorkDone = async (jobId) => {
+    try {
+      await API.put(`/jobs/work-done/${jobId}`);
+      toast.success("Waiting for customer approval.");
+      fetchData();
+    } catch (error) {
+      toast.error("Error updating job");
+    }
+  };
+
+  const handleCompleteJob = async (e) => {
+    e.preventDefault();
+    if (!reviewForm.rating || reviewForm.rating === 0) return toast.error("Please select a star rating!");
+    try {
+      await API.put(`/jobs/complete/${selectedJob._id}`, reviewForm);
+      toast.success("Review submitted!");
+      setIsReviewModalOpen(false);
+      setReviewForm({ rating: 0, comment: "" }); 
+      fetchData();
+    } catch (error) {
+      toast.error("Error completing job");
+    }
+  };
+
+  const handleUpdateProfile = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem("token");
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await API.put("/auth/profile", profileForm, config);
+      localStorage.setItem("user", JSON.stringify({ ...user, ...res.data }));
+      toast.success("Profile updated successfully!");
+      setIsEditProfileModalOpen(false);
+      window.location.reload(); 
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to update profile.");
+    }
+  };
+
+  const viewApplications = async (job) => {
+    try {
+      const token = localStorage.getItem("token");
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await API.get(`/applications/job/${job._id}`, config);
+      setApplications(res.data);
+      setSelectedJob(job);
+      setEditJobForm({ title: job.title, description: job.description, budget: job.budget, professionRequired: job.professionRequired, pincode: job.pincode });
+      setActiveCounterId(null);
+      setIsAppsModalOpen(true);
+    } catch (error) {
+      toast.error("Failed to fetch applications");
+    }
+  };
+  
+  const handleUpdateJob = async (e) => {
+    e.preventDefault();
+    try {
+      await API.put(`/jobs/update/${selectedJob._id}`, editJobForm);
+      toast.success("Task updated!");
+      fetchData();
+    } catch (error) {
+      toast.error("Failed to update task");
+    }
+  };
+
+  const getFilteredData = () => {
+    if (user?.role === "customer") {
+      if (activeTab === "pending") return jobs.filter(j => j.status === "open");
+      if (activeTab === "ongoing") return jobs.filter(j => j.status === "in-progress" || j.status === "awaiting-confirmation");
+      if (activeTab === "completed") return jobs.filter(j => j.status === "completed");
+    } else {
+      if (activeTab === "pending") {
+        const activeAppJobIds = myApplications.filter(app => app.status !== "rejected").map(app => app.job?._id?.toString());
+        return jobs.filter(j => !activeAppJobIds.includes(j._id?.toString()));
+      }
+      if (activeTab === "ongoing") {
+        return myApplications.filter(a => (a.status === "pending" || a.status === "accepted" || a.status === "counter-offered") && a.job?.status !== "completed");
+      }
+      if (activeTab === "completed") return myApplications.filter(a => a.job?.status === "completed");
+    }
+    return [];
+  };
+
+  const displayData = getFilteredData();
 
   return (
-    <div>
-      <h1 className="text-3xl font-bold mb-6">Welcome, {user?.name}</h1>
-
-      {/* ================= CUSTOMER ================= */}
-
-      {user?.role === "customer" && (
-        <>
-          <button
-            onClick={() => setShowForm(true)}
-            className="mb-4 bg-blue-600 text-white px-4 py-2 rounded"
-          >
-            Post New Job
-          </button>
-
-          <h2 className="text-xl font-semibold mb-4">Your Posted Jobs</h2>
-
-          {jobs.map((job) => (
-            <div key={job._id} className="bg-white p-4 rounded shadow mb-4">
-              <h3 className="text-lg font-bold">{job.title}</h3>
-              <p className="text-gray-600">{job.description}</p>
-
-              <div className="mt-2 text-sm">
-                Budget: ₹{job.budget}
-                <span
-                  className={`ml-2 px-2 py-1 rounded text-white text-xs
-                    ${job.status === "open" && "bg-blue-500"}
-                    ${job.status === "in-progress" && "bg-yellow-500"}
-                    ${job.status === "completed" && "bg-green-600"}
-                  `}
-                >
-                  {job.status}
+    <div className="max-w-6xl mx-auto">
+      
+      {/* TOP SECTION */}
+      <div className={`bg-white rounded-3xl p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border mb-8 ${isFixer ? 'border-blue-100' : 'border-purple-100'}`}>
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div className="flex items-center gap-5">
+            <div className={`w-20 h-20 rounded-full flex items-center justify-center border-4 ${theme.lightBg} ${theme.primaryText} ${theme.lightBorder}`}>
+              {theme.avatarIcon}
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
+                {user?.name}
+                <span className={`text-[10px] px-3 py-1 rounded-full uppercase tracking-wider font-bold ${theme.primaryBg} text-white`}>
+                  {user?.role}
                 </span>
+              </h2>
+              <p className="text-gray-500 font-medium">{user?.email}</p>
+              {isFixer && (
+                <div className="flex items-center gap-1.5 mt-1.5 text-yellow-600 bg-yellow-50 w-fit px-3 py-1 rounded-lg border border-yellow-200">
+                  <Star size={14} className="fill-yellow-500" />
+                  <span className="font-bold text-sm">{user?.averageRating || 0}</span>
+                  <span className="text-xs text-yellow-700">({user?.totalReviews || 0} reviews)</span>
+                </div>
+              )}
+              <button onClick={() => setIsEditProfileModalOpen(true)} className={`${theme.primaryText} text-sm font-semibold flex items-center gap-1 mt-1 hover:underline`}>
+                <Edit3 size={14} /> Edit Profile
+              </button>
+            </div>
+          </div>
+          {user?.role === "customer" && (
+            <button onClick={() => setIsJobModalOpen(true)} className={`${theme.primaryBg} text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 ${theme.primaryHover} shadow-md active:scale-95 transition-all`}>
+              <Plus size={20} /> New Task
+            </button>
+          )}
+        </div>
+        
+        <hr className={`my-8 ${isFixer ? 'border-blue-50' : 'border-purple-50'}`} />
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* TAB 1 */}
+          <button onClick={() => setActiveTab("pending")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "pending" ? `${theme.primaryText} ${theme.lightBg} border-current` : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+            {isFixer ? <><Search size={20} /> Available Tasks</> : <><Clock size={20} /> Pending Tasks</>}
+          </button>
+          
+          {/* TAB 2 (Color changes based on role to differentiate) */}
+          <button onClick={() => setActiveTab("ongoing")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "ongoing" ? (isFixer ? "border-orange-500 bg-orange-50 text-orange-600" : "border-blue-500 bg-blue-50 text-blue-600") : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+            <Activity size={20} /> {isFixer ? "My Ongoing Work" : "Ongoing Tasks"}
+          </button>
+          
+          {/* TAB 3 */}
+          <button onClick={() => setActiveTab("completed")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "completed" ? "border-green-500 bg-green-50 text-green-600" : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+             <CheckCircle2 size={20} /> {isFixer ? "Completed Work" : "Completed Tasks"}
+          </button>
+        </div>
+      </div>
+
+      {/* MAIN CONTENT LIST */}
+      <div className="space-y-4">
+        {displayData.length === 0 ? (
+          <div className={`text-center py-12 bg-white rounded-3xl border border-dashed ${theme.lightBorder}`}>
+            <p className="text-gray-400 font-medium">No tasks found here.</p>
+          </div>
+        ) : (
+          displayData.map((item, index) => {
+            const jobData = isFixer && activeTab !== "pending" ? item.job : item;
+            return (
+              <div key={index} className={`bg-white p-6 rounded-2xl shadow-sm border hover:shadow-md transition-all ${activeTab === 'ongoing' ? (isFixer ? 'border-orange-100' : 'border-blue-100') : 'border-gray-100'}`}>
+                
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div className="w-full">
+                    <h3 className="text-lg font-bold text-gray-800">{jobData?.title}</h3>
+                    <p className="text-gray-500 text-sm mt-1">{jobData?.description}</p>
+                    <div className="flex flex-wrap gap-3 mt-3 text-sm font-medium items-center">
+                      <span className="text-green-600 bg-green-50 px-3 py-1 rounded-lg">Budget: ₹{jobData?.budget}</span>
+                      <span className={`${theme.primaryText} ${theme.lightBg} px-3 py-1 rounded-lg flex items-center gap-1`}><MapPin size={14}/> {jobData?.pincode}</span>
+                      {isFixer && activeTab !== "pending" && (
+                        <span className="text-orange-600 bg-orange-50 px-3 py-1 rounded-lg">My Bid: ₹{item.quote}</span>
+                      )}
+                    </div>
+                    
+                    {/* Fixer Counter Offer Box */}
+                    {isFixer && activeTab === "ongoing" && item.status === "counter-offered" && (
+                      <div className="mt-4 bg-orange-50 border border-orange-200 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                          <p className="font-bold text-orange-700 flex items-center gap-2"><MessageSquareWarning size={16}/> Customer Counter Offer: ₹{item.counterQuote}</p>
+                          <p className="text-sm text-orange-600 italic mt-1">"{item.counterMessage}"</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button onClick={() => handleFixerCounterResponse(item._id, "accept")} className="bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-700 transition-colors">Accept Price</button>
+                          <button onClick={() => handleFixerCounterResponse(item._id, "reject")} className="bg-white border border-orange-300 text-orange-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-100 transition-colors">Decline</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 flex-col items-end whitespace-nowrap">
+                    {/* Customer Buttons */}
+                    {!isFixer && jobData?.status === "open" && (
+                      <button onClick={() => viewApplications(jobData)} className="bg-gray-900 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black transition-all">
+                        View Bids {jobData?.applicationCount > 0 && <span className="bg-[#9333ea] px-2 rounded-full">{jobData.applicationCount}</span>}
+                      </button>
+                    )}
+                    {!isFixer && jobData?.status === "awaiting-confirmation" && (
+                      <button onClick={() => { setSelectedJob(jobData); setIsReviewModalOpen(true); }} className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-bold animate-pulse hover:bg-green-700 shadow-lg hover:shadow-green-500/50">Confirm & Review</button>
+                    )}
+                    
+                    {/* Fixer Buttons */}
+                    {isFixer && activeTab === "pending" && (
+                      <button onClick={() => { setSelectedJob(jobData); setIsApplyModalOpen(true); }} className={`${theme.primaryBg} text-white px-6 py-2 rounded-xl text-sm font-bold ${theme.primaryHover} shadow-md active:scale-95 transition-all`}>Send Bid</button>
+                    )}
+                    {isFixer && activeTab === "ongoing" && item.status !== "counter-offered" && (
+                      <span className={`px-4 py-2 rounded-xl text-sm font-bold border ${item.status === 'pending' ? 'bg-yellow-50 text-yellow-600 border-yellow-200' : item.status === 'accepted' ? 'bg-green-50 text-green-600 border-green-200' : 'bg-red-50 text-red-600 border-red-200'}`}>
+                        Status: {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                      </span>
+                    )}
+                    {isFixer && activeTab === "ongoing" && item.status === "accepted" && jobData?.status === "in-progress" && (
+                      <button onClick={() => markFixerWorkDone(jobData?._id)} className={`${theme.primaryBg} text-white px-4 py-2 mt-2 rounded-xl text-sm font-bold ${theme.primaryHover} transition-all`}>Mark Work Done</button>
+                    )}
+                    
+                    {/* Common Finished Tag */}
+                    {jobData?.status === "completed" && (
+                      <span className="bg-gray-100 text-gray-500 px-4 py-2 rounded-xl text-sm font-bold">Finished</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* CONTACT DETAILS SECTION */}
+                {(activeTab === "ongoing" || activeTab === "completed") && (
+                  <>
+                    {!isFixer && item.acceptedFixer && (
+                      <div className={`mt-5 p-5 ${theme.lightBg} rounded-2xl border ${theme.lightBorder} animate-in fade-in duration-300`}>
+                        <h4 className={`text-sm font-bold ${theme.primaryText} mb-3 uppercase tracking-wider`}>Fixer Contact Details</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-700">
+                          <p className="flex items-center gap-2"><Briefcase size={16} className={theme.primaryText}/> <strong>{item.acceptedFixer.name}</strong> ({item.acceptedFixer.profession})</p>
+                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.acceptedFixer.mobile || "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.acceptedFixer.address ? `${item.acceptedFixer.address}, ${item.acceptedFixer.city}` : "Not Provided"}</p>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {isFixer && item.status === "accepted" && item.job?.customer && (
+                      <div className={`mt-5 p-5 ${theme.lightBg} rounded-2xl border ${theme.lightBorder} animate-in fade-in duration-300`}>
+                        <h4 className={`text-sm font-bold ${theme.primaryText} mb-3 uppercase tracking-wider`}>Customer Contact Details</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-700">
+                          <p className="flex items-center gap-2"><User size={16} className={theme.primaryText}/> <strong>{item.job.customer.name}</strong></p>
+                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.job.customer.mobile || "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.job.customer.address ? `${item.job.customer.address}, ${item.job.customer.city}` : "Not Provided"}</p>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* COMPACT REVIEW SECTION */}
+                {activeTab === "completed" && item.review && (
+                  <div className="mt-4 p-3 bg-yellow-50 rounded-xl border border-yellow-200 flex flex-col sm:flex-row items-start sm:items-center gap-3 animate-in fade-in duration-300">
+                    <div className="min-w-fit">
+                      <h4 className="text-[10px] font-bold text-yellow-700 uppercase mb-0.5">
+                        {isFixer ? "Customer Review" : "Your Review"}
+                      </h4>
+                      <div className="flex items-center">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star key={star} size={14} className={star <= item.review.rating ? "fill-yellow-400 text-yellow-400" : "text-gray-300"} />
+                        ))}
+                        <span className="text-xs font-bold text-gray-800 ml-1.5">{item.review.rating}.0</span>
+                      </div>
+                    </div>
+                    {item.review.comment && (
+                      <p className="text-xs text-gray-600 italic bg-white px-3 py-1.5 rounded-lg border border-yellow-100 w-full sm:w-auto flex-1">
+                        "{item.review.comment}"
+                      </p>
+                    )}
+                  </div>
+                )}
+
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* ================= MODALS ================= */}
+
+      {/* EDIT PROFILE MODAL */}
+      {isEditProfileModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+           <div className="bg-white rounded-3xl p-8 w-full max-w-2xl relative animate-in zoom-in-95 duration-200">
+            <button onClick={() => setIsEditProfileModalOpen(false)} className="absolute right-4 top-4 text-gray-400 hover:text-gray-800 bg-gray-100 p-2 rounded-full"><X size={20} /></button>
+            <h2 className="text-2xl font-bold mb-6 text-gray-800">Edit Profile</h2>
+            
+            <form onSubmit={handleUpdateProfile} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Email</label>
+                  <input type="email" value={user?.email || ""} disabled className="w-full bg-gray-100 text-gray-500 rounded-xl p-3 outline-none cursor-not-allowed border" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Full Name</label>
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Mobile Number</label>
+                  <input type="text" placeholder="+91..." required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.mobile} onChange={e => setProfileForm({...profileForm, mobile: e.target.value})} />
+                </div>
+                {isFixer ? (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Profession</label>
+                    <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.profession} onChange={e => setProfileForm({...profileForm, profession: e.target.value})} />
+                  </div>
+                ) : <div className="hidden md:block"></div>}
               </div>
 
-              <button
-                onClick={() => viewApplications(job._id)}
-                className="mt-3 bg-blue-600 text-white px-3 py-1 rounded"
-              >
-                View Applications
-              </button>
+              <div>
+                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Full Address</label>
+                <input type="text" placeholder="House No, Street, Area" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.address} onChange={e => setProfileForm({...profileForm, address: e.target.value})} />
+              </div>
 
-              {job.status === "awaiting-confirmation" && (
-                <button
-                  onClick={() => completeJob(job._id)}
-                  className="mt-3 ml-3 bg-purple-600 text-white px-3 py-1 rounded"
-                >
-                  Mark as Completed
-                </button>
-              )}
-            </div>
-          ))}
-
-          {applications.length > 0 && (
-            <div className="mt-8">
-              <h2 className="text-xl font-bold mb-4">Applications</h2>
-
-              {applications.map((app) => (
-                <div key={app._id} className="bg-white p-4 rounded shadow mb-3">
-                  <p className="font-semibold">
-                    {app.fixer?.name} ({app.fixer?.profession})
-                  </p>
-
-                  <p>Quote: ₹{app.quote}</p>
-                  <p className="text-gray-600">{app.pitch}</p>
-
-                  <p className="text-sm mt-2">Status: {app.status}</p>
-
-                  {app.status === "pending" && (
-                    <div className="mt-2 space-x-2">
-                      <button
-                        onClick={() =>
-                          updateApplicationStatus(app._id, "accepted")
-                        }
-                        className="bg-green-600 text-white px-3 py-1 rounded"
-                      >
-                        Accept
-                      </button>
-
-                      <button
-                        onClick={() =>
-                          updateApplicationStatus(app._id, "rejected")
-                        }
-                        className="bg-red-600 text-white px-3 py-1 rounded"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
-
-                  {app.status === "accepted" && (
-                    <div className="mt-2 bg-green-50 p-3 rounded">
-                      <p>Fixer Contact: {app.fixer?.email}</p>
-                    </div>
-                  )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">City</label>
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.city} onChange={e => setProfileForm({...profileForm, city: e.target.value})} />
                 </div>
-              ))}
-            </div>
-          )}
-        </>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Pincode</label>
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.pincode} onChange={e => setProfileForm({...profileForm, pincode: e.target.value})} />
+                </div>
+              </div>
+
+              <button type="submit" className={`w-full ${theme.primaryBg} text-white font-bold py-3.5 rounded-xl mt-4 ${theme.primaryHover} active:scale-[0.98] transition-all`}>Save Changes</button>
+            </form>
+          </div>
+        </div>
       )}
 
-      {/* ================= FIXER ================= */}
-
-      {user?.role === "fixer" && (
-        <div className="space-y-8">
-          <h2 className="text-xl font-semibold mb-4">My Applications</h2>
-
-          {myApplications.map((app) => (
-            <div key={app._id} className="bg-white p-4 rounded shadow">
-              <h3 className="font-bold">{app.job?.title}</h3>
-
-              <p>Quote: ₹{app.quote}</p>
-              <p>Status: {app.status}</p>
-
-              {app.status === "rejected" && app.retryCount < 1 && (
-                <button
-                  onClick={() => retryApplication(app.job?._id)}
-                  className="mt-2 bg-yellow-500 text-white px-3 py-1 rounded"
-                >
-                  Retry Application
-                </button>
-              )}
-
-              {app.status === "accepted" && (
-                <div className="mt-2 bg-green-50 p-3 rounded">
-                  <p className="font-semibold text-green-700">
-                    🎉 You got this job!
-                  </p>
-
-                  <p>Customer: {app.job?.customer?.name}</p>
-
-                  <p>Contact: {app.job?.customer?.email}</p>
-                </div>
-              )}
-              {app.job?.status === "in-progress" && (
-                <button
-                  onClick={() => markWorkDone(app.job?._id)}
-                  className="mt-2 bg-blue-600 text-white px-3 py-1 rounded"
-                >
-                  Mark Work as Done
-                </button>
-              )}
+      {/* COMPLETE & REVIEW MODAL */}
+      {isReviewModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-md relative animate-in zoom-in-95 duration-200 shadow-2xl border border-gray-100">
+            <button onClick={() => setIsReviewModalOpen(false)} className="absolute right-4 top-4 text-gray-400 hover:bg-gray-100 p-2 rounded-full transition-all"><X size={20} /></button>
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3"><CheckCircle2 size={32} className="text-green-600" /></div>
+              <h2 className="text-2xl font-bold text-gray-800">Job Complete!</h2>
+              <p className="text-gray-500 text-sm mt-1">Please rate the fixer's work</p>
             </div>
-          ))}
-          <div>
-            <h2 className="text-xl font-semibold mt-8 mb-4">
-              Completed Jobs & Reviews
-            </h2>
-
-            {reviews.length === 0 ? (
-              <p className="text-gray-500">No completed jobs yet.</p>
-            ) : (
-              <div className="grid gap-4">
-                {reviews.map((review) => (
-                  <div key={review._id} className="bg-white p-4 rounded shadow">
-                    <h3 className="font-bold">{review.job?.title}</h3>
-
-                    <p className="text-sm mt-1">⭐ Rating: {review.rating}/5</p>
-
-                    <p className="text-gray-600 mt-1">"{review.comment}"</p>
-
-                    <p className="text-xs mt-2 text-gray-500">
-                      By: {review.customer?.name}
-                    </p>
-                  </div>
-                ))}
+            <form onSubmit={handleCompleteJob} className="space-y-5">
+              <div className="flex flex-col items-center">
+                <div className="flex gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button key={star} type="button" className="focus:outline-none transition-transform transform hover:scale-110" onMouseEnter={() => setHoverRating(star)} onMouseLeave={() => setHoverRating(0)} onClick={() => setReviewForm({ ...reviewForm, rating: star })}>
+                      <Star size={40} className={`transition-colors duration-200 ${(hoverRating || reviewForm.rating) >= star ? "fill-yellow-400 text-yellow-400 drop-shadow-sm" : "text-gray-200"}`} />
+                    </button>
+                  ))}
+                </div>
+                <span className="text-sm font-semibold text-gray-400 mt-2 uppercase">{reviewForm.rating === 0 ? "Select Stars" : `${reviewForm.rating} Out of 5 Stars`}</span>
               </div>
-            )}
+              <textarea placeholder="Write your review here... (Optional)" className="w-full bg-gray-50 rounded-2xl p-4 h-28 outline-none border focus:border-green-500 focus:bg-white transition-all resize-none" value={reviewForm.comment} onChange={e => setReviewForm({...reviewForm, comment: e.target.value})} />
+              <button type="submit" className="w-full bg-green-600 text-white font-bold py-3.5 rounded-2xl hover:bg-green-700 shadow-lg hover:shadow-green-500/30 active:scale-[0.98] transition-all">Submit Review</button>
+            </form>
           </div>
+        </div>
+      )}
+
+      {/* TASK EDIT & BIDS MODAL (CUSTOMER ONLY) */}
+      {isAppsModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-3xl relative max-h-[90vh] overflow-y-auto shadow-2xl">
+            <button onClick={() => setIsAppsModalOpen(false)} className="absolute right-4 top-4 text-gray-400 bg-gray-100 p-2 rounded-full"><X size={20} /></button>
+            <h2 className="text-2xl font-bold mb-6 text-gray-800 flex items-center gap-2"><Activity size={24} className={theme.primaryText} /> Task Manager</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className={`p-5 rounded-2xl border ${theme.lightBg} ${theme.lightBorder}`}>
+                <h3 className="text-lg font-bold text-gray-800 mb-4"><Edit3 size={18} className="inline mr-2"/> Edit Details</h3>
+                <form onSubmit={handleUpdateJob} className="space-y-3">
+                  {applications.length > 0 && <div className="bg-red-50 border border-red-200 text-red-600 text-xs p-3 rounded-lg font-medium">⚠️ Edit disabled. Fixers have already placed bids.</div>}
+                  <div><label className="text-xs font-semibold text-gray-500 uppercase">Title</label><input type="text" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.title} onChange={e => setEditJobForm({...editJobForm, title: e.target.value})} /></div>
+                  <div className="flex gap-3">
+                    <div className="w-1/2"><label className="text-xs font-semibold text-gray-500 uppercase">Budget</label><input type="number" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.budget} onChange={e => setEditJobForm({...editJobForm, budget: e.target.value})} /></div>
+                  </div>
+                  <button type="submit" disabled={applications.length > 0} className={`w-full ${theme.primaryBg} text-white font-bold py-2.5 rounded-xl mt-2 disabled:bg-gray-300 transition-all`}>Save Changes</button>
+                </form>
+              </div>
+              <div className="flex flex-col h-full">
+                <h3 className="text-lg font-bold text-gray-800 mb-4"><User size={18} className="inline mr-2"/> Bids Received <span className={`${theme.lightBg} ${theme.primaryText} px-2 py-0.5 rounded-full text-xs`}>{applications.length}</span></h3>
+                <div className="space-y-3 overflow-y-auto pr-2 pb-2" style={{ maxHeight: '400px' }}>
+                  {applications.length === 0 ? (
+                    <div className="text-center py-10 bg-gray-50 rounded-2xl border border-dashed"><p className="text-gray-400 font-medium">No bids yet.</p></div>
+                  ) : (
+                    applications.map(app => (
+                      <div key={app._id} className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm relative">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-bold text-gray-800">
+                              {app.fixer?.name}
+
+                              <span className="flex items-center gap-1 bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-md text-xs border border-yellow-200">
+                                <Star size={12} className="fill-yellow-500 text-yellow-500" />
+                                <span className="font-bold">{app.fixer?.averageRating || 0}</span>
+                                <span className="text-[10px]">({app.fixer?.totalReviews || 0})</span>
+                              </span>
+                            
+                            </p>
+                          </div>
+                          <span className="bg-green-50 text-green-600 font-bold px-3 py-1 rounded-lg text-sm">₹{app.quote}</span>
+                        </div>
+                        <p className="text-gray-600 text-sm mt-3 bg-gray-50 p-3 rounded-xl italic">"{app.pitch}"</p>
+                        
+                        {app.status === "pending" && activeCounterId !== app._id && (
+                          <div className="flex flex-col gap-2 mt-4">
+                            <div className="flex gap-2">
+                              <button onClick={() => updateAppStatus(app._id, "accepted")} className="bg-gray-900 text-white px-3 py-2 rounded-xl text-sm font-bold flex-1 hover:bg-black">Accept</button>
+                              <button onClick={() => updateAppStatus(app._id, "rejected")} className="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-xl text-sm font-bold flex-1 hover:bg-red-100">Reject</button>
+                            </div>
+                            <button onClick={() => { setActiveCounterId(app._id); setCounterForm({quote: "", message: ""}); }} className="w-full bg-orange-50 text-orange-600 border border-orange-200 py-2 rounded-xl text-sm font-bold hover:bg-orange-100 mt-1">Send Counter Offer</button>
+                          </div>
+                        )}
+
+                        {activeCounterId === app._id && (
+                          <div className="mt-4 bg-orange-50 p-3 rounded-xl border border-orange-200">
+                            <h4 className="text-xs font-bold text-orange-700 uppercase mb-2">Negotiate Price</h4>
+                            <input type="number" placeholder="New Amount (₹)" className="w-full bg-white p-2 rounded-lg text-sm border outline-none mb-2" value={counterForm.quote} onChange={e => setCounterForm({...counterForm, quote: e.target.value})} />
+                            <textarea placeholder="Write a message..." className="w-full bg-white p-2 rounded-lg text-sm border outline-none h-16" value={counterForm.message} onChange={e => setCounterForm({...counterForm, message: e.target.value})} />
+                            <div className="flex gap-2 mt-2">
+                              <button onClick={() => updateAppStatus(app._id, "counter-offered", counterForm.quote, counterForm.message)} className="bg-orange-600 text-white px-3 py-1.5 rounded-lg text-sm font-bold flex-1">Send Offer</button>
+                              <button onClick={() => setActiveCounterId(null)} className="bg-white text-gray-500 border px-3 py-1.5 rounded-lg text-sm font-bold">Cancel</button>
+                            </div>
+                          </div>
+                        )}
+                        {app.status === "counter-offered" && <div className="mt-3 text-orange-600 font-bold text-sm text-center bg-orange-50 py-2 rounded-lg">Counter Offer Sent: ₹{app.counterQuote}</div>}
+                        {app.status === "rejected" && <div className="mt-3 text-red-500 font-bold text-sm text-center bg-red-50 py-2 rounded-lg">Offer Rejected</div>}
+                        {app.status === "accepted" && <div className="mt-3 text-green-600 font-bold text-sm text-center bg-green-50 py-2 rounded-lg">Offer Accepted</div>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FIXER SEND BID MODAL */}
+      {isApplyModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-md relative animate-in zoom-in-95 duration-200">
+            <button onClick={() => setIsApplyModalOpen(false)} className="absolute right-4 top-4 text-gray-400"><X size={24} /></button>
+            <h2 className="text-xl font-bold mb-2">Send Bid for: <span className={theme.primaryText}>{selectedJob?.title}</span></h2>
+            <form onSubmit={handleApply} className="space-y-4 mt-4">
+              <div><input type="number" placeholder="Enter your price" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all ${theme.focusRing}`} value={applyForm.quote} onChange={e => setApplyForm({...applyForm, quote: e.target.value})} /></div>
+              <div><textarea placeholder="Why are you the best for this job?" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all h-24 ${theme.focusRing}`} value={applyForm.pitch} onChange={e => setApplyForm({...applyForm, pitch: e.target.value})} /></div>
+              <button type="submit" className={`w-full ${theme.primaryBg} text-white font-bold py-3 rounded-xl active:scale-95 transition-all`}>Send Bid</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMER POST JOB MODAL */}
+      {isJobModalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4">
+           <div className="bg-white p-8 rounded-3xl w-full max-w-md relative animate-in zoom-in-95 duration-200">
+             <button onClick={()=>setIsJobModalOpen(false)} className="absolute right-4 top-4"><X size={20}/></button>
+             <h2 className="text-2xl font-bold mb-4">Post Task</h2>
+             <form onSubmit={handlePostJob} className="space-y-3">
+               <input type="text" placeholder="Title" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.title} onChange={e=>setNewJob({...newJob, title: e.target.value})} />
+               <textarea placeholder="Description" required className={`w-full bg-gray-50 p-3 rounded-xl border h-20 outline-none ${theme.focusRing}`} value={newJob.description} onChange={e=>setNewJob({...newJob, description: e.target.value})} />
+               <div className="flex gap-2">
+                 <input type="number" placeholder="Budget" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.budget} onChange={e=>setNewJob({...newJob, budget:e.target.value})}/>
+                 <input type="text" placeholder="Pincode" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.pincode} onChange={e=>setNewJob({...newJob, pincode:e.target.value})}/>
+               </div>
+               <input type="text" placeholder="Profession Required" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.professionRequired} onChange={e=>setNewJob({...newJob, professionRequired:e.target.value})} />
+               <button className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white py-3 rounded-xl font-bold active:scale-95 transition-all`}>Post</button>
+             </form>
+           </div>
         </div>
       )}
     </div>
