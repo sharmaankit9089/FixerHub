@@ -23,11 +23,17 @@ function Login() {
       };
 
       const res = await API.post("/auth/login", payload);
-      localStorage.setItem("token", res.data.token);
-      localStorage.setItem("user", JSON.stringify(res.data.user));
-
-      toast.success(`Welcome back!`);
-      navigate("/dashboard");
+      console.log("Login Response:", res.data);
+      
+      if (res.data.token && res.data.user) {
+        localStorage.setItem("token", res.data.token);
+        localStorage.setItem("user", JSON.stringify(res.data.user));
+        toast.success(`Welcome back!`);
+        navigate("/dashboard");
+      } else {
+        console.warn("Missing token or user in response:", res.data);
+        toast.error("Login failed: Invalid response from server");
+      }
     } catch (error) {
       // Backend se jo dynamic error aayega (jaise "Please switch tab...") wo yahan dikhega
       toast.error(error.response?.data?.message || "Invalid Credentials");

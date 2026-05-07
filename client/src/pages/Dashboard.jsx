@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import API from "../utils/axios";
-import { User, Plus, Edit3, Clock, Activity, CheckCircle2, MapPin, Briefcase, X, Search, MessageSquareWarning, Star, Phone, Home } from "lucide-react";
+import { User, Plus, Edit3, Clock, Activity, CheckCircle2, MapPin, Briefcase, X, Search, MessageSquareWarning, Star, Phone, Home, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
+import Skeleton from "react-loading-skeleton";
+import "react-loading-skeleton/dist/skeleton.css";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 function Dashboard() {
-  const user = JSON.parse(localStorage.getItem("user"));
+  const [user, setUser] = useState(JSON.parse(localStorage.getItem("user")));
   const isFixer = user?.role === "fixer";
 
   // DYNAMIC THEME LOGIC
@@ -21,8 +25,12 @@ function Dashboard() {
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
   const [myApplications, setMyApplications] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [loadingStats, setLoadingStats] = useState(true);
+  const navigate = useNavigate();
   
-  const [activeTab, setActiveTab] = useState("pending");
+  // NAYA: Tab persistence logic
+  const [activeTab, setActiveTab] = useState(localStorage.getItem("activeTab") || "pending");
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -30,7 +38,8 @@ function Dashboard() {
   const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState(null);
 
-  const [newJob, setNewJob] = useState({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
+  const [newJob, setNewJob] = useState({ title: "", description: "", budget: "", professionRequired: "", pincode: "", image: "" });
+  const [isUploading, setIsUploading] = useState(false);
   const [editJobForm, setEditJobForm] = useState({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
   const [applyForm, setApplyForm] = useState({ quote: "", pitch: "" });
   const [reviewForm, setReviewForm] = useState({ rating: 0, comment: "" });
@@ -53,9 +62,33 @@ function Dashboard() {
 
   const fetchData = async () => {
     const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!token) {
+      navigate("/login");
+      return;
+    }
     try {
       const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      // FRESH PROFILE FETCH
+      try {
+        const res = await API.get("/auth/profile", config);
+        if (res.data && res.data._id) {
+          setUser(res.data);
+          localStorage.setItem("user", JSON.stringify(res.data));
+        }
+      } catch (profileErr) {
+        console.error("Profile fetch failed:", profileErr);
+        if (profileErr.response?.status === 401) {
+          handleLogout();
+          return;
+        }
+      }
+
+      API.get("/stats", config).then(res => {
+        setStats(res.data);
+        setLoadingStats(false);
+      }).catch(() => setLoadingStats(false));
+
       if (user?.role === "customer") {
         const res = await API.get("/jobs/my-jobs", config);
         setJobs(res.data);
@@ -66,8 +99,24 @@ function Dashboard() {
         setMyApplications(appsRes.data);
       }
     } catch (error) {
-      if (error.response?.status === 401) toast.error("Session expired. Please login again.");
+      console.error("Dashboard fetchData error:", error);
+      if (error.response?.status === 401) {
+        handleLogout();
+      }
     }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("activeTab");
+    toast.error("Session expired. Please login again.");
+    navigate("/login");
+  };
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    localStorage.setItem("activeTab", tab);
   };
 
   const handlePostJob = async (e) => {
@@ -76,7 +125,7 @@ function Dashboard() {
       await API.post("/jobs/create", newJob);
       toast.success("Task posted successfully!");
       setIsJobModalOpen(false);
-      setNewJob({ title: "", description: "", budget: "", professionRequired: "", pincode: "" });
+      setNewJob({ title: "", description: "", budget: "", professionRequired: "", pincode: "", image: "" });
       fetchData();
     } catch (error) {
       toast.error("Failed to post task");
@@ -187,6 +236,51 @@ function Dashboard() {
     }
   };
 
+  const handleDeleteJob = async (jobId) => {
+    if (!window.confirm("Are you sure you want to delete this task?")) return;
+    try {
+      await API.delete(`/jobs/delete/${jobId}`);
+      toast.success("Task deleted successfully!");
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to delete task");
+    }
+  };
+
+  const handleChat = async (jobId, otherUserId) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await API.post("/chats", { userId: otherUserId, jobId }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      navigate("/chat", { state: { chatId: res.data._id, jobId, otherUser: res.data.members.find(m => m._id === otherUserId) } });
+    } catch (err) {
+      toast.error("Failed to open chat");
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append("image", file);
+    try {
+      const res = await API.post("/upload", formData, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+      });
+      setNewJob({ ...newJob, image: res.data.imageUrl });
+      toast.success("Image uploaded!");
+    } catch (err) {
+      toast.error("Image upload failed");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const getFilteredData = () => {
     if (user?.role === "customer") {
       if (activeTab === "pending") return jobs.filter(j => j.status === "open");
@@ -246,19 +340,61 @@ function Dashboard() {
         
         <hr className={`my-8 ${isFixer ? 'border-blue-50' : 'border-purple-50'}`} />
         
+        {/* STATS DASHBOARD */}
+        <div className="mb-8 p-6 bg-gray-50 rounded-2xl border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-800 mb-4">Performance Overview</h3>
+          <div className={`grid grid-cols-2 ${isFixer ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-4`}>
+            {loadingStats ? (
+               Array(isFixer ? 5 : 4).fill(0).map((_, i) => <Skeleton key={i} height={80} className="rounded-xl" />)
+            ) : (
+              <>
+                {isFixer ? (
+                  <div className="bg-white p-4 rounded-xl shadow-sm border">
+                    <p className="text-gray-500 text-sm font-medium">Available Tasks</p>
+                    <p className="text-2xl font-bold text-gray-800">{stats?.availableJobs || 0}</p>
+                  </div>
+                ) : (
+                  <div className="bg-white p-4 rounded-xl shadow-sm border">
+                    <p className="text-gray-500 text-sm font-medium">Pending Tasks</p>
+                    <p className="text-2xl font-bold text-gray-800">{stats?.pendingJobs || 0}</p>
+                  </div>
+                )}
+                <div className="bg-white p-4 rounded-xl shadow-sm border">
+                  <p className="text-gray-500 text-sm font-medium">Ongoing Work</p>
+                  <p className="text-2xl font-bold text-orange-500">{stats?.ongoingJobs || 0}</p>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border">
+                  <p className="text-gray-500 text-sm font-medium">Completed</p>
+                  <p className="text-2xl font-bold text-gray-800">{stats?.completedJobs || 0}</p>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border">
+                  <p className="text-gray-500 text-sm font-medium">{isFixer ? "Total Earned" : "Total Spent"}</p>
+                  <p className="text-2xl font-bold text-green-600">₹{stats?.totalMoney || 0}</p>
+                </div>
+                {isFixer && (
+                  <div className="bg-white p-4 rounded-xl shadow-sm border">
+                    <p className="text-gray-500 text-sm font-medium">Success Rate</p>
+                    <p className="text-2xl font-bold text-blue-600">{stats?.successRate || 0}%</p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* TAB 1 */}
-          <button onClick={() => setActiveTab("pending")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "pending" ? `${theme.primaryText} ${theme.lightBg} border-current` : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+          <button onClick={() => handleTabChange("pending")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "pending" ? `${theme.primaryText} ${theme.lightBg} border-current` : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
             {isFixer ? <><Search size={20} /> Available Tasks</> : <><Clock size={20} /> Pending Tasks</>}
           </button>
           
           {/* TAB 2 (Color changes based on role to differentiate) */}
-          <button onClick={() => setActiveTab("ongoing")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "ongoing" ? (isFixer ? "border-orange-500 bg-orange-50 text-orange-600" : "border-blue-500 bg-blue-50 text-blue-600") : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+          <button onClick={() => handleTabChange("ongoing")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "ongoing" ? (isFixer ? "border-orange-500 bg-orange-50 text-orange-600" : "border-blue-500 bg-blue-50 text-blue-600") : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
             <Activity size={20} /> {isFixer ? "My Ongoing Work" : "Ongoing Tasks"}
           </button>
           
           {/* TAB 3 */}
-          <button onClick={() => setActiveTab("completed")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "completed" ? "border-green-500 bg-green-50 text-green-600" : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
+          <button onClick={() => handleTabChange("completed")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "completed" ? "border-green-500 bg-green-50 text-green-600" : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
              <CheckCircle2 size={20} /> {isFixer ? "Completed Work" : "Completed Tasks"}
           </button>
         </div>
@@ -277,10 +413,14 @@ function Dashboard() {
               <div key={index} className={`bg-white p-6 rounded-2xl shadow-sm border hover:shadow-md transition-all ${activeTab === 'ongoing' ? (isFixer ? 'border-orange-100' : 'border-blue-100') : 'border-gray-100'}`}>
                 
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div className="w-full">
-                    <h3 className="text-lg font-bold text-gray-800">{jobData?.title}</h3>
-                    <p className="text-gray-500 text-sm mt-1">{jobData?.description}</p>
-                    <div className="flex flex-wrap gap-3 mt-3 text-sm font-medium items-center">
+                  <div className="w-full flex gap-4">
+                    {jobData?.image && (
+                      <img src={jobData.image} alt="Task" className="w-24 h-24 rounded-lg object-cover border shadow-sm" />
+                    )}
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-800">{jobData?.title}</h3>
+                      <p className="text-gray-500 text-sm mt-1">{jobData?.description}</p>
+                      <div className="flex flex-wrap gap-3 mt-3 text-sm font-medium items-center">
                       <span className="text-green-600 bg-green-50 px-3 py-1 rounded-lg">Budget: ₹{jobData?.budget}</span>
                       <span className={`${theme.primaryText} ${theme.lightBg} px-3 py-1 rounded-lg flex items-center gap-1`}><MapPin size={14}/> {jobData?.pincode}</span>
                       {isFixer && activeTab !== "pending" && (
@@ -301,14 +441,23 @@ function Dashboard() {
                         </div>
                       </div>
                     )}
+                    </div>
                   </div>
 
                   <div className="flex gap-2 flex-col items-end whitespace-nowrap">
                     {/* Customer Buttons */}
                     {!isFixer && jobData?.status === "open" && (
-                      <button onClick={() => viewApplications(jobData)} className="bg-gray-900 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black transition-all">
-                        View Bids {jobData?.applicationCount > 0 && <span className="bg-[#9333ea] px-2 rounded-full">{jobData.applicationCount}</span>}
-                      </button>
+                      <div className="flex gap-2">
+                        <button onClick={() => handleDeleteJob(jobData._id)} className="bg-red-50 text-red-600 border border-red-100 p-2 rounded-xl hover:bg-red-100 transition-all shadow-sm" title="Delete Task">
+                          <Trash2 size={18} />
+                        </button>
+                        <button onClick={() => viewApplications(jobData)} className="bg-gray-900 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black transition-all">
+                          View Bids {jobData?.applicationCount > 0 && <span className="bg-[#9333ea] px-2 rounded-full">{jobData.applicationCount}</span>}
+                        </button>
+                      </div>
+                    )}
+                    {!isFixer && jobData?.status === "in-progress" && (
+                      <span className="bg-blue-50 text-blue-600 border border-blue-100 px-4 py-2 rounded-xl text-sm font-bold">In Progress</span>
                     )}
                     {!isFixer && jobData?.status === "awaiting-confirmation" && (
                       <button onClick={() => { setSelectedJob(jobData); setIsReviewModalOpen(true); }} className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-bold animate-pulse hover:bg-green-700 shadow-lg hover:shadow-green-500/50">Confirm & Review</button>
@@ -324,7 +473,7 @@ function Dashboard() {
                       </span>
                     )}
                     {isFixer && activeTab === "ongoing" && item.status === "accepted" && jobData?.status === "in-progress" && (
-                      <button onClick={() => markFixerWorkDone(jobData?._id)} className={`${theme.primaryBg} text-white px-4 py-2 mt-2 rounded-xl text-sm font-bold ${theme.primaryHover} transition-all`}>Mark Work Done</button>
+                      <button onClick={() => markFixerWorkDone(jobData?._id)} className={`${theme.primaryBg} text-white px-4 py-2 mt-2 rounded-xl text-sm font-bold ${theme.primaryHover} transition-all animate-pulse shadow-lg`}>Mark as Completed</button>
                     )}
                     
                     {/* Common Finished Tag */}
@@ -345,6 +494,7 @@ function Dashboard() {
                           <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.acceptedFixer.mobile || "Not Provided"}</p>
                           <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.acceptedFixer.address ? `${item.acceptedFixer.address}, ${item.acceptedFixer.city}` : "Not Provided"}</p>
                         </div>
+                        <button onClick={() => handleChat(item._id, item.acceptedFixer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16}/> Message Fixer</button>
                       </div>
                     )}
                     
@@ -356,6 +506,7 @@ function Dashboard() {
                           <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.job.customer.mobile || "Not Provided"}</p>
                           <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.job.customer.address ? `${item.job.customer.address}, ${item.job.customer.city}` : "Not Provided"}</p>
                         </div>
+                        <button onClick={() => handleChat(item.job._id, item.job.customer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16}/> Message Customer</button>
                       </div>
                     )}
                   </>
@@ -576,7 +727,12 @@ function Dashboard() {
                  <input type="text" placeholder="Pincode" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.pincode} onChange={e=>setNewJob({...newJob, pincode:e.target.value})}/>
                </div>
                <input type="text" placeholder="Profession Required" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.professionRequired} onChange={e=>setNewJob({...newJob, professionRequired:e.target.value})} />
-               <button className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white py-3 rounded-xl font-bold active:scale-95 transition-all`}>Post</button>
+               <div className="flex items-center gap-2">
+                 <input type="file" accept="image/*" onChange={handleImageUpload} className="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100" />
+                 {isUploading && <span className="text-xs text-purple-600 animate-pulse">Uploading...</span>}
+               </div>
+               {newJob.image && <img src={newJob.image} alt="Preview" className="h-20 w-20 object-cover rounded-lg shadow-sm border" />}
+               <button disabled={isUploading} className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white py-3 rounded-xl font-bold active:scale-95 transition-all disabled:opacity-50`}>Post</button>
              </form>
            </div>
         </div>

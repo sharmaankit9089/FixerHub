@@ -15,7 +15,7 @@ const transporter = nodemailer.createTransport({
 
 // @route POST /api/auth/send-otp
 exports.sendOTP = asyncHandler(async (req, res) => {
-  const { email } = req.body;
+  const email = req.body.email?.toLowerCase().trim();
   const otp = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit OTP
 
   try {
@@ -42,7 +42,8 @@ exports.sendOTP = asyncHandler(async (req, res) => {
 
 // @route POST /api/auth/register
 exports.register = asyncHandler(async (req, res) => {
-  const { name, email, password, role, profession, pincode, otp } = req.body;
+  const { name, password, role, profession, pincode, otp } = req.body;
+  const email = req.body.email?.toLowerCase().trim();
 
   // Verify OTP First
   const validOtp = await OTP.findOne({ email, otp });
@@ -79,19 +80,34 @@ exports.register = asyncHandler(async (req, res) => {
 
 // @route POST /api/auth/login
 exports.login = asyncHandler(async (req, res) => {
-  // NAYA: Frontend se 'role' bhi aayega
-  const { email, password, role } = req.body;
+  // Normalize input data
+  const email = req.body.email?.toLowerCase().trim();
+  const password = req.body.password; // Don't trim password
+  const role = req.body.role;
+
+  console.log("Login Attempt:", { email, role });
 
   const user = await User.findOne({ email });
+  
+  if (!user) {
+    console.log("User not found for email:", email);
+    res.status(401);
+    throw new Error("Invalid email or password");
+  }
+
+  console.log("User found:", { email: user.email, role: user.role });
 
   // NAYA LOGIC: Agar user mil gaya par role match nahi hua
-  if (user && user.role !== role) {
+  if (user.role !== role) {
+    console.log("Role mismatch. DB Role:", user.role, "Request Role:", role);
     res.status(403);
     throw new Error(`Please switch to the '${user.role === 'customer' ? 'User' : 'Fixer'}' tab to login.`);
   }
 
-  // Baaki purana logic (Password check aur token generate)
-  if (user && (await user.matchPassword(password))) {
+  const isMatch = await user.matchPassword(password);
+  console.log("Password match result:", isMatch);
+
+  if (isMatch) {
     const token = jwt.sign(
       { id: user._id, role: user.role },
       process.env.JWT_SECRET,
@@ -122,8 +138,19 @@ exports.login = asyncHandler(async (req, res) => {
 
 
 
+// @route GET /api/auth/profile
+// @desc  Get current user profile
+exports.getProfile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select("-password");
+  if (user) {
+    res.json(user);
+  } else {
+    res.status(404);
+    throw new Error("User not found");
+  }
+});
+
 // @route PUT /api/auth/profile
-// @desc  Update user profile
 exports.updateProfile = async (req, res) => {
   try {
     if (!req.user) {

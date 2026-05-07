@@ -18,6 +18,11 @@ const jobSchema = new mongoose.Schema(
       required: true,
     },
 
+    image: {
+      type: String,
+      default: "",
+    },
+
     budget: {
       type: Number,
       required: true,

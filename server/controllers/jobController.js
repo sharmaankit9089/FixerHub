@@ -1,10 +1,11 @@
 const Job = require("../models/Job");
 const Review = require("../models/Review");
 const Application = require("../models/Application");
+const User = require("../models/User");
 
 exports.createJob = async (req, res) => {
   try {
-    const { title, description, budget, professionRequired, pincode } = req.body;
+    const { title, description, budget, professionRequired, pincode, image } = req.body;
     const job = new Job({
       customer: req.user._id,
       title,
@@ -12,6 +13,7 @@ exports.createJob = async (req, res) => {
       budget,
       professionRequired,
       pincode,
+      image,
     });
     await job.save();
     res.status(201).json({ message: "Job posted successfully", job });
@@ -111,14 +113,17 @@ exports.completeJob = async (req, res) => {
     await review.save();
     
     // YAHAN FIXER KI RATING UPDATE HOGI
-    const User = require("../models/User"); // User model import
     const fixerUser = await User.findById(acceptedApplication.fixer);
     if (fixerUser) {
-      const newTotal = fixerUser.totalReviews + 1;
-      const newAvg = ((fixerUser.averageRating * fixerUser.totalReviews) + Number(rating)) / newTotal;
+      const currentAvg = Number(fixerUser.averageRating) || 0;
+      const currentTotal = Number(fixerUser.totalReviews) || 0;
+      const newRating = Number(rating) || 5;
+      
+      const newTotal = currentTotal + 1;
+      const newAvg = ((currentAvg * currentTotal) + newRating) / newTotal;
       
       fixerUser.totalReviews = newTotal;
-      fixerUser.averageRating = Number(newAvg.toFixed(1)); // 4.5, 3.8 is format me
+      fixerUser.averageRating = !isNaN(newAvg) ? Number(newAvg.toFixed(1)) : newRating; 
       await fixerUser.save();
     }
 
@@ -126,7 +131,8 @@ exports.completeJob = async (req, res) => {
     await job.save();
     res.json({ message: "Job completed and review submitted." });
   } catch (error) {
-    res.status(500).json({ message: "Server Error", error });
+    console.error("COMPLETE JOB ERROR:", error);
+    res.status(500).json({ message: "Server Error", error: error.message });
   }
 };
 
@@ -140,6 +146,24 @@ exports.markWorkDone = async (req, res) => {
     job.status = "awaiting-confirmation";
     await job.save();
     res.json({ message: "Marked as work completed." });
+  } catch (error) {
+    res.status(500).json({ message: "Server Error", error });
+  }
+};
+
+exports.deleteJob = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
+    if (job.status !== "open") return res.status(400).json({ message: "Cannot delete a job that is already in progress or completed" });
+
+    // Also delete any applications for this job
+    await Application.deleteMany({ job: jobId });
+    await Job.findByIdAndDelete(jobId);
+
+    res.json({ message: "Job deleted successfully" });
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
   }
