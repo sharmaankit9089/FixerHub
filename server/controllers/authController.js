@@ -87,7 +87,7 @@ exports.login = asyncHandler(async (req, res) => {
 
   console.log("Login Attempt:", { email, role });
 
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: { $regex: new RegExp(`^${email}$`, "i") } });
   
   if (!user) {
     console.log("User not found for email:", email);
@@ -105,7 +105,7 @@ exports.login = asyncHandler(async (req, res) => {
   }
 
   const isMatch = await user.matchPassword(password);
-  console.log("Password match result:", isMatch);
+  console.log(`Password match result for ${email}:`, isMatch);
 
   if (isMatch) {
     const token = jwt.sign(
@@ -114,23 +114,28 @@ exports.login = asyncHandler(async (req, res) => {
       { expiresIn: "7d" }
     );
 
+    // Return consistent user object
+    const userData = {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      mobile: user.mobile,
+      address: user.address,
+      city: user.city,
+      pincode: user.pincode,
+      profession: user.profession,
+      averageRating: user.averageRating,
+      totalReviews: user.totalReviews
+    };
+
+    console.log("Login Successful, sending response");
     res.json({
       token,
-      user: { 
-        id: user._id, 
-        name: user.name, 
-        email: user.email, 
-        role: user.role, 
-        mobile: user.mobile,       
-        address: user.address,     
-        city: user.city,           
-        pincode: user.pincode, 
-        profession: user.profession,
-        averageRating: user.averageRating,
-        totalReviews: user.totalReviews
-      },
+      user: userData
     });
   } else {
+    console.log("Password mismatch for:", email);
     res.status(401);
     throw new Error("Invalid email or password");
   }

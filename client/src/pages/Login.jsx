@@ -29,7 +29,9 @@ function Login() {
         localStorage.setItem("token", res.data.token);
         localStorage.setItem("user", JSON.stringify(res.data.user));
         toast.success(`Welcome back!`);
-        navigate("/dashboard");
+        
+        // Force a full page reload to ensure all components pick up the new auth state
+        window.location.href = "/dashboard";
       } else {
         console.warn("Missing token or user in response:", res.data);
         toast.error("Login failed: Invalid response from server");
