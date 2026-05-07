@@ -61,7 +61,7 @@ const ChatPage = () => {
             chatId: chatId,
             text: newMessage,
           },
-          { 
+          {
             headers: { Authorization: `Bearer ${token}` }
           }
         );
@@ -83,7 +83,7 @@ const ChatPage = () => {
       <div className="bg-white rounded-t-lg shadow-sm border-b p-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button onClick={() => window.history.back()} className="p-2 bg-gray-100 hover:bg-gray-200 rounded-full text-gray-600 transition-colors">
-             &larr;
+            &larr;
           </button>
           <h2 className="text-xl font-semibold text-gray-800">
             Chatting with {otherUser?.name || "User"}
@@ -91,7 +91,7 @@ const ChatPage = () => {
         </div>
         {socketConnected && <span className="text-xs text-green-500 flex items-center"><div className="w-2 h-2 bg-green-500 rounded-full mr-1 animate-pulse"></div> Live</span>}
       </div>
-      
+
       <div className="flex-1 bg-gray-50 overflow-y-auto p-4 space-y-4 rounded-b-none">
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.senderId._id === otherUser?._id ? "justify-start" : "justify-end"}`}>

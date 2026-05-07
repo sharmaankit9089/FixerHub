@@ -6,6 +6,9 @@ import { useNavigate } from "react-router-dom";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { io } from "socket.io-client";
+
+const socket = io("http://localhost:5000");
 
 function Dashboard() {
   const [user, setUser] = useState(JSON.parse(localStorage.getItem("user")));
@@ -28,7 +31,7 @@ function Dashboard() {
   const [stats, setStats] = useState(null);
   const [loadingStats, setLoadingStats] = useState(true);
   const navigate = useNavigate();
-  
+
   // NAYA: Tab persistence logic
   const [activeTab, setActiveTab] = useState(localStorage.getItem("activeTab") || "pending");
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
@@ -58,6 +61,18 @@ function Dashboard() {
 
   useEffect(() => {
     fetchData();
+
+    // SOCKET LISTEN: New Bid notification
+    if (user && user.role === "customer") {
+      socket.on("new_bid", (data) => {
+        if (data.customerId === user._id || data.customerId === user.id) {
+          toast.success("New bid received!", { icon: "🔔" });
+          fetchData(); // Refresh list to update count
+        }
+      });
+    }
+
+    return () => socket.off("new_bid");
   }, []);
 
   const fetchData = async () => {
@@ -68,7 +83,7 @@ function Dashboard() {
     }
     try {
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      
+
       // FRESH PROFILE FETCH
       try {
         const res = await API.get("/auth/profile", config);
@@ -139,7 +154,7 @@ function Dashboard() {
       toast.success("Bid sent!");
       setIsApplyModalOpen(false);
       setApplyForm({ quote: "", pitch: "" });
-      fetchData(); 
+      fetchData();
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to apply");
     }
@@ -188,7 +203,7 @@ function Dashboard() {
       await API.put(`/jobs/complete/${selectedJob._id}`, reviewForm);
       toast.success("Review submitted!");
       setIsReviewModalOpen(false);
-      setReviewForm({ rating: 0, comment: "" }); 
+      setReviewForm({ rating: 0, comment: "" });
       fetchData();
     } catch (error) {
       toast.error("Error completing job");
@@ -204,7 +219,7 @@ function Dashboard() {
       localStorage.setItem("user", JSON.stringify({ ...user, ...res.data }));
       toast.success("Profile updated successfully!");
       setIsEditProfileModalOpen(false);
-      window.location.reload(); 
+      window.location.reload();
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to update profile.");
     }
@@ -224,7 +239,7 @@ function Dashboard() {
       toast.error("Failed to fetch applications");
     }
   };
-  
+
   const handleUpdateJob = async (e) => {
     e.preventDefault();
     try {
@@ -303,7 +318,7 @@ function Dashboard() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      
+
       {/* TOP SECTION */}
       <div className={`bg-white rounded-3xl p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border mb-8 ${isFixer ? 'border-blue-100' : 'border-purple-100'}`}>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
@@ -337,15 +352,15 @@ function Dashboard() {
             </button>
           )}
         </div>
-        
+
         <hr className={`my-8 ${isFixer ? 'border-blue-50' : 'border-purple-50'}`} />
-        
+
         {/* STATS DASHBOARD */}
         <div className="mb-8 p-6 bg-gray-50 rounded-2xl border border-gray-100">
           <h3 className="text-lg font-bold text-gray-800 mb-4">Performance Overview</h3>
           <div className={`grid grid-cols-2 ${isFixer ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-4`}>
             {loadingStats ? (
-               Array(isFixer ? 5 : 4).fill(0).map((_, i) => <Skeleton key={i} height={80} className="rounded-xl" />)
+              Array(isFixer ? 5 : 4).fill(0).map((_, i) => <Skeleton key={i} height={80} className="rounded-xl" />)
             ) : (
               <>
                 {isFixer ? (
@@ -387,15 +402,15 @@ function Dashboard() {
           <button onClick={() => handleTabChange("pending")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "pending" ? `${theme.primaryText} ${theme.lightBg} border-current` : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
             {isFixer ? <><Search size={20} /> Available Tasks</> : <><Clock size={20} /> Pending Tasks</>}
           </button>
-          
+
           {/* TAB 2 (Color changes based on role to differentiate) */}
           <button onClick={() => handleTabChange("ongoing")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "ongoing" ? (isFixer ? "border-orange-500 bg-orange-50 text-orange-600" : "border-blue-500 bg-blue-50 text-blue-600") : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
             <Activity size={20} /> {isFixer ? "My Ongoing Work" : "Ongoing Tasks"}
           </button>
-          
+
           {/* TAB 3 */}
           <button onClick={() => handleTabChange("completed")} className={`flex items-center justify-center gap-2 p-4 rounded-2xl font-bold border-2 transition-all ${activeTab === "completed" ? "border-green-500 bg-green-50 text-green-600" : "border-gray-100 text-gray-500 hover:border-gray-200"}`}>
-             <CheckCircle2 size={20} /> {isFixer ? "Completed Work" : "Completed Tasks"}
+            <CheckCircle2 size={20} /> {isFixer ? "Completed Work" : "Completed Tasks"}
           </button>
         </div>
       </div>
@@ -411,7 +426,7 @@ function Dashboard() {
             const jobData = isFixer && activeTab !== "pending" ? item.job : item;
             return (
               <div key={index} className={`bg-white p-6 rounded-2xl shadow-sm border hover:shadow-md transition-all ${activeTab === 'ongoing' ? (isFixer ? 'border-orange-100' : 'border-blue-100') : 'border-gray-100'}`}>
-                
+
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                   <div className="w-full flex gap-4">
                     {jobData?.image && (
@@ -421,26 +436,26 @@ function Dashboard() {
                       <h3 className="text-lg font-bold text-gray-800">{jobData?.title}</h3>
                       <p className="text-gray-500 text-sm mt-1">{jobData?.description}</p>
                       <div className="flex flex-wrap gap-3 mt-3 text-sm font-medium items-center">
-                      <span className="text-green-600 bg-green-50 px-3 py-1 rounded-lg">Budget: ₹{jobData?.budget}</span>
-                      <span className={`${theme.primaryText} ${theme.lightBg} px-3 py-1 rounded-lg flex items-center gap-1`}><MapPin size={14}/> {jobData?.pincode}</span>
-                      {isFixer && activeTab !== "pending" && (
-                        <span className="text-orange-600 bg-orange-50 px-3 py-1 rounded-lg">My Bid: ₹{item.quote}</span>
-                      )}
-                    </div>
-                    
-                    {/* Fixer Counter Offer Box */}
-                    {isFixer && activeTab === "ongoing" && item.status === "counter-offered" && (
-                      <div className="mt-4 bg-orange-50 border border-orange-200 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div>
-                          <p className="font-bold text-orange-700 flex items-center gap-2"><MessageSquareWarning size={16}/> Customer Counter Offer: ₹{item.counterQuote}</p>
-                          <p className="text-sm text-orange-600 italic mt-1">"{item.counterMessage}"</p>
-                        </div>
-                        <div className="flex gap-2">
-                          <button onClick={() => handleFixerCounterResponse(item._id, "accept")} className="bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-700 transition-colors">Accept Price</button>
-                          <button onClick={() => handleFixerCounterResponse(item._id, "reject")} className="bg-white border border-orange-300 text-orange-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-100 transition-colors">Decline</button>
-                        </div>
+                        <span className="text-green-600 bg-green-50 px-3 py-1 rounded-lg">Budget: ₹{jobData?.budget}</span>
+                        <span className={`${theme.primaryText} ${theme.lightBg} px-3 py-1 rounded-lg flex items-center gap-1`}><MapPin size={14} /> {jobData?.pincode}</span>
+                        {isFixer && activeTab !== "pending" && (
+                          <span className="text-orange-600 bg-orange-50 px-3 py-1 rounded-lg">My Bid: ₹{item.quote}</span>
+                        )}
                       </div>
-                    )}
+
+                      {/* Fixer Counter Offer Box */}
+                      {isFixer && activeTab === "ongoing" && item.status === "counter-offered" && (
+                        <div className="mt-4 bg-orange-50 border border-orange-200 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                          <div>
+                            <p className="font-bold text-orange-700 flex items-center gap-2"><MessageSquareWarning size={16} /> Customer Counter Offer: ₹{item.counterQuote}</p>
+                            <p className="text-sm text-orange-600 italic mt-1">"{item.counterMessage}"</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <button onClick={() => handleFixerCounterResponse(item._id, "accept")} className="bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-700 transition-colors">Accept Price</button>
+                            <button onClick={() => handleFixerCounterResponse(item._id, "reject")} className="bg-white border border-orange-300 text-orange-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-orange-100 transition-colors">Decline</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -451,8 +466,16 @@ function Dashboard() {
                         <button onClick={() => handleDeleteJob(jobData._id)} className="bg-red-50 text-red-600 border border-red-100 p-2 rounded-xl hover:bg-red-100 transition-all shadow-sm" title="Delete Task">
                           <Trash2 size={18} />
                         </button>
-                        <button onClick={() => viewApplications(jobData)} className="bg-gray-900 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black transition-all">
-                          View Bids {jobData?.applicationCount > 0 && <span className="bg-[#9333ea] px-2 rounded-full">{jobData.applicationCount}</span>}
+                        <button onClick={() => viewApplications(jobData)} className="relative bg-gray-900 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black transition-all">
+                          View Bids
+
+                          {/* Pulsing indicator for new bids */}
+                          {jobData?.applicationCount > 0 && jobData.status === "open" && (
+                            <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-3 w-3 bg-[#9333ea]"></span>
+                            </span>
+                          )}
                         </button>
                       </div>
                     )}
@@ -462,7 +485,7 @@ function Dashboard() {
                     {!isFixer && jobData?.status === "awaiting-confirmation" && (
                       <button onClick={() => { setSelectedJob(jobData); setIsReviewModalOpen(true); }} className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-bold animate-pulse hover:bg-green-700 shadow-lg hover:shadow-green-500/50">Confirm & Review</button>
                     )}
-                    
+
                     {/* Fixer Buttons */}
                     {isFixer && activeTab === "pending" && (
                       <button onClick={() => { setSelectedJob(jobData); setIsApplyModalOpen(true); }} className={`${theme.primaryBg} text-white px-6 py-2 rounded-xl text-sm font-bold ${theme.primaryHover} shadow-md active:scale-95 transition-all`}>Send Bid</button>
@@ -475,7 +498,7 @@ function Dashboard() {
                     {isFixer && activeTab === "ongoing" && item.status === "accepted" && jobData?.status === "in-progress" && (
                       <button onClick={() => markFixerWorkDone(jobData?._id)} className={`${theme.primaryBg} text-white px-4 py-2 mt-2 rounded-xl text-sm font-bold ${theme.primaryHover} transition-all animate-pulse shadow-lg`}>Mark as Completed</button>
                     )}
-                    
+
                     {/* Common Finished Tag */}
                     {jobData?.status === "completed" && (
                       <span className="bg-gray-100 text-gray-500 px-4 py-2 rounded-xl text-sm font-bold">Finished</span>
@@ -490,23 +513,23 @@ function Dashboard() {
                       <div className={`mt-5 p-5 ${theme.lightBg} rounded-2xl border ${theme.lightBorder} animate-in fade-in duration-300`}>
                         <h4 className={`text-sm font-bold ${theme.primaryText} mb-3 uppercase tracking-wider`}>Fixer Contact Details</h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-700">
-                          <p className="flex items-center gap-2"><Briefcase size={16} className={theme.primaryText}/> <strong>{item.acceptedFixer.name}</strong> ({item.acceptedFixer.profession})</p>
-                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.acceptedFixer.mobile || "Not Provided"}</p>
-                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.acceptedFixer.address ? `${item.acceptedFixer.address}, ${item.acceptedFixer.city}` : "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><Briefcase size={16} className={theme.primaryText} /> <strong>{item.acceptedFixer.name}</strong> ({item.acceptedFixer.profession})</p>
+                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText} /> {item.acceptedFixer.mobile || "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText} /> {item.acceptedFixer.address ? `${item.acceptedFixer.address}, ${item.acceptedFixer.city}` : "Not Provided"}</p>
                         </div>
-                        <button onClick={() => handleChat(item._id, item.acceptedFixer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16}/> Message Fixer</button>
+                        <button onClick={() => handleChat(item._id, item.acceptedFixer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16} /> Message Fixer</button>
                       </div>
                     )}
-                    
+
                     {isFixer && item.status === "accepted" && item.job?.customer && (
                       <div className={`mt-5 p-5 ${theme.lightBg} rounded-2xl border ${theme.lightBorder} animate-in fade-in duration-300`}>
                         <h4 className={`text-sm font-bold ${theme.primaryText} mb-3 uppercase tracking-wider`}>Customer Contact Details</h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-700">
-                          <p className="flex items-center gap-2"><User size={16} className={theme.primaryText}/> <strong>{item.job.customer.name}</strong></p>
-                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText}/> {item.job.customer.mobile || "Not Provided"}</p>
-                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText}/> {item.job.customer.address ? `${item.job.customer.address}, ${item.job.customer.city}` : "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><User size={16} className={theme.primaryText} /> <strong>{item.job.customer.name}</strong></p>
+                          <p className="flex items-center gap-2"><Phone size={16} className={theme.primaryText} /> {item.job.customer.mobile || "Not Provided"}</p>
+                          <p className="flex items-center gap-2"><Home size={16} className={theme.primaryText} /> {item.job.customer.address ? `${item.job.customer.address}, ${item.job.customer.city}` : "Not Provided"}</p>
                         </div>
-                        <button onClick={() => handleChat(item.job._id, item.job.customer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16}/> Message Customer</button>
+                        <button onClick={() => handleChat(item.job._id, item.job.customer._id)} className={`mt-3 w-full bg-white ${theme.primaryText} font-bold py-2 border ${theme.lightBorder} rounded-xl hover:bg-gray-50 flex justify-center items-center gap-2`}><MessageSquareWarning size={16} /> Message Customer</button>
                       </div>
                     )}
                   </>
@@ -545,10 +568,10 @@ function Dashboard() {
       {/* EDIT PROFILE MODAL */}
       {isEditProfileModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-           <div className="bg-white rounded-3xl p-8 w-full max-w-2xl relative animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-2xl relative animate-in zoom-in-95 duration-200">
             <button onClick={() => setIsEditProfileModalOpen(false)} className="absolute right-4 top-4 text-gray-400 hover:text-gray-800 bg-gray-100 p-2 rounded-full"><X size={20} /></button>
             <h2 className="text-2xl font-bold mb-6 text-gray-800">Edit Profile</h2>
-            
+
             <form onSubmit={handleUpdateProfile} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -557,33 +580,33 @@ function Dashboard() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Full Name</label>
-                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} />
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.name} onChange={e => setProfileForm({ ...profileForm, name: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Mobile Number</label>
-                  <input type="text" placeholder="+91..." required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.mobile} onChange={e => setProfileForm({...profileForm, mobile: e.target.value})} />
+                  <input type="text" placeholder="+91..." required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.mobile} onChange={e => setProfileForm({ ...profileForm, mobile: e.target.value })} />
                 </div>
                 {isFixer ? (
                   <div>
                     <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Profession</label>
-                    <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.profession} onChange={e => setProfileForm({...profileForm, profession: e.target.value})} />
+                    <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.profession} onChange={e => setProfileForm({ ...profileForm, profession: e.target.value })} />
                   </div>
                 ) : <div className="hidden md:block"></div>}
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Full Address</label>
-                <input type="text" placeholder="House No, Street, Area" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.address} onChange={e => setProfileForm({...profileForm, address: e.target.value})} />
+                <input type="text" placeholder="House No, Street, Area" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.address} onChange={e => setProfileForm({ ...profileForm, address: e.target.value })} />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-1">City</label>
-                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.city} onChange={e => setProfileForm({...profileForm, city: e.target.value})} />
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.city} onChange={e => setProfileForm({ ...profileForm, city: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Pincode</label>
-                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.pincode} onChange={e => setProfileForm({...profileForm, pincode: e.target.value})} />
+                  <input type="text" required className={`w-full bg-white border border-gray-200 rounded-xl p-3 outline-none transition-all ${theme.focusRing}`} value={profileForm.pincode} onChange={e => setProfileForm({ ...profileForm, pincode: e.target.value })} />
                 </div>
               </div>
 
@@ -614,7 +637,7 @@ function Dashboard() {
                 </div>
                 <span className="text-sm font-semibold text-gray-400 mt-2 uppercase">{reviewForm.rating === 0 ? "Select Stars" : `${reviewForm.rating} Out of 5 Stars`}</span>
               </div>
-              <textarea placeholder="Write your review here... (Optional)" className="w-full bg-gray-50 rounded-2xl p-4 h-28 outline-none border focus:border-green-500 focus:bg-white transition-all resize-none" value={reviewForm.comment} onChange={e => setReviewForm({...reviewForm, comment: e.target.value})} />
+              <textarea placeholder="Write your review here... (Optional)" className="w-full bg-gray-50 rounded-2xl p-4 h-28 outline-none border focus:border-green-500 focus:bg-white transition-all resize-none" value={reviewForm.comment} onChange={e => setReviewForm({ ...reviewForm, comment: e.target.value })} />
               <button type="submit" className="w-full bg-green-600 text-white font-bold py-3.5 rounded-2xl hover:bg-green-700 shadow-lg hover:shadow-green-500/30 active:scale-[0.98] transition-all">Submit Review</button>
             </form>
           </div>
@@ -629,18 +652,18 @@ function Dashboard() {
             <h2 className="text-2xl font-bold mb-6 text-gray-800 flex items-center gap-2"><Activity size={24} className={theme.primaryText} /> Task Manager</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div className={`p-5 rounded-2xl border ${theme.lightBg} ${theme.lightBorder}`}>
-                <h3 className="text-lg font-bold text-gray-800 mb-4"><Edit3 size={18} className="inline mr-2"/> Edit Details</h3>
+                <h3 className="text-lg font-bold text-gray-800 mb-4"><Edit3 size={18} className="inline mr-2" /> Edit Details</h3>
                 <form onSubmit={handleUpdateJob} className="space-y-3">
                   {applications.length > 0 && <div className="bg-red-50 border border-red-200 text-red-600 text-xs p-3 rounded-lg font-medium">⚠️ Edit disabled. Fixers have already placed bids.</div>}
-                  <div><label className="text-xs font-semibold text-gray-500 uppercase">Title</label><input type="text" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.title} onChange={e => setEditJobForm({...editJobForm, title: e.target.value})} /></div>
+                  <div><label className="text-xs font-semibold text-gray-500 uppercase">Title</label><input type="text" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.title} onChange={e => setEditJobForm({ ...editJobForm, title: e.target.value })} /></div>
                   <div className="flex gap-3">
-                    <div className="w-1/2"><label className="text-xs font-semibold text-gray-500 uppercase">Budget</label><input type="number" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.budget} onChange={e => setEditJobForm({...editJobForm, budget: e.target.value})} /></div>
+                    <div className="w-1/2"><label className="text-xs font-semibold text-gray-500 uppercase">Budget</label><input type="number" disabled={applications.length > 0} required className={`w-full bg-white rounded-xl p-2.5 outline-none border ${theme.focusRing} disabled:bg-gray-100 disabled:text-gray-400`} value={editJobForm.budget} onChange={e => setEditJobForm({ ...editJobForm, budget: e.target.value })} /></div>
                   </div>
                   <button type="submit" disabled={applications.length > 0} className={`w-full ${theme.primaryBg} text-white font-bold py-2.5 rounded-xl mt-2 disabled:bg-gray-300 transition-all`}>Save Changes</button>
                 </form>
               </div>
               <div className="flex flex-col h-full">
-                <h3 className="text-lg font-bold text-gray-800 mb-4"><User size={18} className="inline mr-2"/> Bids Received <span className={`${theme.lightBg} ${theme.primaryText} px-2 py-0.5 rounded-full text-xs`}>{applications.length}</span></h3>
+                <h3 className="text-lg font-bold text-gray-800 mb-4"><User size={18} className="inline mr-2" /> Bids Received <span className={`${theme.lightBg} ${theme.primaryText} px-2 py-0.5 rounded-full text-xs`}>{applications.length}</span></h3>
                 <div className="space-y-3 overflow-y-auto pr-2 pb-2" style={{ maxHeight: '400px' }}>
                   {applications.length === 0 ? (
                     <div className="text-center py-10 bg-gray-50 rounded-2xl border border-dashed"><p className="text-gray-400 font-medium">No bids yet.</p></div>
@@ -657,28 +680,28 @@ function Dashboard() {
                                 <span className="font-bold">{app.fixer?.averageRating || 0}</span>
                                 <span className="text-[10px]">({app.fixer?.totalReviews || 0})</span>
                               </span>
-                            
+
                             </p>
                           </div>
                           <span className="bg-green-50 text-green-600 font-bold px-3 py-1 rounded-lg text-sm">₹{app.quote}</span>
                         </div>
                         <p className="text-gray-600 text-sm mt-3 bg-gray-50 p-3 rounded-xl italic">"{app.pitch}"</p>
-                        
+
                         {app.status === "pending" && activeCounterId !== app._id && (
                           <div className="flex flex-col gap-2 mt-4">
                             <div className="flex gap-2">
                               <button onClick={() => updateAppStatus(app._id, "accepted")} className="bg-gray-900 text-white px-3 py-2 rounded-xl text-sm font-bold flex-1 hover:bg-black">Accept</button>
                               <button onClick={() => updateAppStatus(app._id, "rejected")} className="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-xl text-sm font-bold flex-1 hover:bg-red-100">Reject</button>
                             </div>
-                            <button onClick={() => { setActiveCounterId(app._id); setCounterForm({quote: "", message: ""}); }} className="w-full bg-orange-50 text-orange-600 border border-orange-200 py-2 rounded-xl text-sm font-bold hover:bg-orange-100 mt-1">Send Counter Offer</button>
+                            {/* <button onClick={() => { setActiveCounterId(app._id); setCounterForm({quote: "", message: ""}); }} className="w-full bg-orange-50 text-orange-600 border border-orange-200 py-2 rounded-xl text-sm font-bold hover:bg-orange-100 mt-1">Send Counter Offer</button> */}
                           </div>
                         )}
 
                         {activeCounterId === app._id && (
                           <div className="mt-4 bg-orange-50 p-3 rounded-xl border border-orange-200">
                             <h4 className="text-xs font-bold text-orange-700 uppercase mb-2">Negotiate Price</h4>
-                            <input type="number" placeholder="New Amount (₹)" className="w-full bg-white p-2 rounded-lg text-sm border outline-none mb-2" value={counterForm.quote} onChange={e => setCounterForm({...counterForm, quote: e.target.value})} />
-                            <textarea placeholder="Write a message..." className="w-full bg-white p-2 rounded-lg text-sm border outline-none h-16" value={counterForm.message} onChange={e => setCounterForm({...counterForm, message: e.target.value})} />
+                            <input type="number" placeholder="New Amount (₹)" className="w-full bg-white p-2 rounded-lg text-sm border outline-none mb-2" value={counterForm.quote} onChange={e => setCounterForm({ ...counterForm, quote: e.target.value })} />
+                            <textarea placeholder="Write a message..." className="w-full bg-white p-2 rounded-lg text-sm border outline-none h-16" value={counterForm.message} onChange={e => setCounterForm({ ...counterForm, message: e.target.value })} />
                             <div className="flex gap-2 mt-2">
                               <button onClick={() => updateAppStatus(app._id, "counter-offered", counterForm.quote, counterForm.message)} className="bg-orange-600 text-white px-3 py-1.5 rounded-lg text-sm font-bold flex-1">Send Offer</button>
                               <button onClick={() => setActiveCounterId(null)} className="bg-white text-gray-500 border px-3 py-1.5 rounded-lg text-sm font-bold">Cancel</button>
@@ -705,8 +728,8 @@ function Dashboard() {
             <button onClick={() => setIsApplyModalOpen(false)} className="absolute right-4 top-4 text-gray-400"><X size={24} /></button>
             <h2 className="text-xl font-bold mb-2">Send Bid for: <span className={theme.primaryText}>{selectedJob?.title}</span></h2>
             <form onSubmit={handleApply} className="space-y-4 mt-4">
-              <div><input type="number" placeholder="Enter your price" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all ${theme.focusRing}`} value={applyForm.quote} onChange={e => setApplyForm({...applyForm, quote: e.target.value})} /></div>
-              <div><textarea placeholder="Why are you the best for this job?" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all h-24 ${theme.focusRing}`} value={applyForm.pitch} onChange={e => setApplyForm({...applyForm, pitch: e.target.value})} /></div>
+              <div><input type="number" placeholder="Enter your price" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all ${theme.focusRing}`} value={applyForm.quote} onChange={e => setApplyForm({ ...applyForm, quote: e.target.value })} /></div>
+              <div><textarea placeholder="Why are you the best for this job?" required className={`w-full bg-gray-50 rounded-xl p-3 border outline-none transition-all h-24 ${theme.focusRing}`} value={applyForm.pitch} onChange={e => setApplyForm({ ...applyForm, pitch: e.target.value })} /></div>
               <button type="submit" className={`w-full ${theme.primaryBg} text-white font-bold py-3 rounded-xl active:scale-95 transition-all`}>Send Bid</button>
             </form>
           </div>
@@ -716,25 +739,25 @@ function Dashboard() {
       {/* CUSTOMER POST JOB MODAL */}
       {isJobModalOpen && (
         <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4">
-           <div className="bg-white p-8 rounded-3xl w-full max-w-md relative animate-in zoom-in-95 duration-200">
-             <button onClick={()=>setIsJobModalOpen(false)} className="absolute right-4 top-4"><X size={20}/></button>
-             <h2 className="text-2xl font-bold mb-4">Post Task</h2>
-             <form onSubmit={handlePostJob} className="space-y-3">
-               <input type="text" placeholder="Title" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.title} onChange={e=>setNewJob({...newJob, title: e.target.value})} />
-               <textarea placeholder="Description" required className={`w-full bg-gray-50 p-3 rounded-xl border h-20 outline-none ${theme.focusRing}`} value={newJob.description} onChange={e=>setNewJob({...newJob, description: e.target.value})} />
-               <div className="flex gap-2">
-                 <input type="number" placeholder="Budget" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.budget} onChange={e=>setNewJob({...newJob, budget:e.target.value})}/>
-                 <input type="text" placeholder="Pincode" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.pincode} onChange={e=>setNewJob({...newJob, pincode:e.target.value})}/>
-               </div>
-               <input type="text" placeholder="Profession Required" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.professionRequired} onChange={e=>setNewJob({...newJob, professionRequired:e.target.value})} />
-               <div className="flex items-center gap-2">
-                 <input type="file" accept="image/*" onChange={handleImageUpload} className="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100" />
-                 {isUploading && <span className="text-xs text-purple-600 animate-pulse">Uploading...</span>}
-               </div>
-               {newJob.image && <img src={newJob.image} alt="Preview" className="h-20 w-20 object-cover rounded-lg shadow-sm border" />}
-               <button disabled={isUploading} className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white py-3 rounded-xl font-bold active:scale-95 transition-all disabled:opacity-50`}>Post</button>
-             </form>
-           </div>
+          <div className="bg-white p-8 rounded-3xl w-full max-w-md relative animate-in zoom-in-95 duration-200">
+            <button onClick={() => setIsJobModalOpen(false)} className="absolute right-4 top-4"><X size={20} /></button>
+            <h2 className="text-2xl font-bold mb-4">Post Task</h2>
+            <form onSubmit={handlePostJob} className="space-y-3">
+              <input type="text" placeholder="Title" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.title} onChange={e => setNewJob({ ...newJob, title: e.target.value })} />
+              <textarea placeholder="Description" required className={`w-full bg-gray-50 p-3 rounded-xl border h-20 outline-none ${theme.focusRing}`} value={newJob.description} onChange={e => setNewJob({ ...newJob, description: e.target.value })} />
+              <div className="flex gap-2">
+                <input type="number" placeholder="Budget" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.budget} onChange={e => setNewJob({ ...newJob, budget: e.target.value })} />
+                <input type="text" placeholder="Pincode" className={`w-1/2 bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.pincode} onChange={e => setNewJob({ ...newJob, pincode: e.target.value })} />
+              </div>
+              <input type="text" placeholder="Profession Required" required className={`w-full bg-gray-50 p-3 rounded-xl border outline-none ${theme.focusRing}`} value={newJob.professionRequired} onChange={e => setNewJob({ ...newJob, professionRequired: e.target.value })} />
+              <div className="flex items-center gap-2">
+                <input type="file" accept="image/*" onChange={handleImageUpload} className="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100" />
+                {isUploading && <span className="text-xs text-purple-600 animate-pulse">Uploading...</span>}
+              </div>
+              {newJob.image && <img src={newJob.image} alt="Preview" className="h-20 w-20 object-cover rounded-lg shadow-sm border" />}
+              <button disabled={isUploading} className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white py-3 rounded-xl font-bold active:scale-95 transition-all disabled:opacity-50`}>Post</button>
+            </form>
+          </div>
         </div>
       )}
     </div>

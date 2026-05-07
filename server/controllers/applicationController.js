@@ -32,6 +32,14 @@ exports.applyToJob = async (req, res) => {
     // Nayi bid
     const newApplication = new Application({ job: jobId, fixer: req.user._id, quote, pitch });
     await newApplication.save();
+
+    // SOCKET NOTIFICATION: Customer ko batana hai ki naya bid aaya hai
+    if (req.io) {
+      req.io.emit("new_bid", { 
+        jobId: job._id, 
+        customerId: job.customer 
+      });
+    }
     
     res.status(201).json({ message: "Applied successfully." });
   } catch (error) {
