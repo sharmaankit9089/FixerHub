@@ -125,7 +125,10 @@ exports.getMyApplications = async (req, res) => {
 exports.fixerRespondToCounter = async (req, res) => {
   try {
     const { applicationId } = req.params;
-    const { action } = req.body; // "accept" ya "reject"
+    const action = req.body?.action;
+    if (action !== "accept" && action !== "reject") {
+      return res.status(400).json({ message: "Action must be accept or reject" });
+    }
 
     const application = await Application.findById(applicationId).populate("job");
 
