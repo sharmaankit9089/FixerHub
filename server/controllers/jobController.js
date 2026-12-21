@@ -141,6 +141,8 @@ exports.markWorkDone = async (req, res) => {
     const { jobId } = req.params;
     const job = await Job.findById(jobId);
     if (!job) return res.status(404).json({ message: "Job not found" });
+    const acceptedApplication = await Application.findOne({ job: jobId, fixer: req.user._id, status: "accepted" });
+    if (!acceptedApplication) return res.status(403).json({ message: "Unauthorized" });
     if (job.status !== "in-progress") return res.status(400).json({ message: "Job not in progress" });
 
     job.status = "awaiting-confirmation";
