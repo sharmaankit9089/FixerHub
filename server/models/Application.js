@@ -26,8 +26,16 @@ const applicationSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "accepted", "rejected"],
+      enum: ["pending", "counter-offered", "accepted", "rejected"],
       default: "pending",
+    },
+
+    counterQuote: {
+      type: Number,
+    },
+
+    counterMessage: {
+      type: String,
     },
 
     retryCount: {
