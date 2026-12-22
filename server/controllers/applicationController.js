@@ -17,6 +17,9 @@ exports.applyToJob = async (req, res) => {
 
     // Agar pehle se bid hai (aur reject ho chuki hai), toh usko update karke wapas pending kar do
     if (existingApplication) {
+      if (existingApplication.status !== "rejected") {
+        return res.status(400).json({ message: "You already have an active bid for this job." });
+      }
       existingApplication.quote = quote;
       existingApplication.pitch = pitch;
       existingApplication.status = "pending";
