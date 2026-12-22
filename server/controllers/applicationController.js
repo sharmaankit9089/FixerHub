@@ -50,6 +50,9 @@ exports.applyToJob = async (req, res) => {
 exports.getApplicationsForJob = async (req, res) => {
   try {
     const { jobId } = req.params;
+    const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
     // populate me averageRating aur totalReviews add kar diya
     const applications = await Application.find({ job: jobId }).populate("fixer", "name email profession averageRating totalReviews");
     res.json(applications);
