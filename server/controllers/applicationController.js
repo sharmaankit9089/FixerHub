@@ -142,6 +142,10 @@ exports.fixerRespondToCounter = async (req, res) => {
       return res.status(404).json({ message: "Application not found or unauthorized" });
     }
 
+    if (application.status !== "counter-offered") {
+      return res.status(400).json({ message: "No active counter-offer to respond to" });
+    }
+
     if (action === "accept") {
       application.status = "accepted";
       application.quote = application.counterQuote; // Fixer ne naya amount maan liya, toh final price update kar do
