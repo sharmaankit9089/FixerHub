@@ -93,7 +93,11 @@ exports.updateJob = async (req, res) => {
 exports.completeJob = async (req, res) => {
   try {
     const { jobId } = req.params;
-    const { rating, comment } = req.body;
+    const { rating, comment } = req.body || {};
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+      return res.status(400).json({ message: "Rating must be an integer between 1 and 5" });
+    }
     const job = await Job.findById(jobId);
     if (!job) return res.status(404).json({ message: "Job not found" });
     if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
@@ -107,7 +111,7 @@ exports.completeJob = async (req, res) => {
       job: jobId,
       fixer: acceptedApplication.fixer,
       customer: req.user._id,
-      rating: Number(rating),
+      rating: numericRating,
       comment,
     });
     await review.save();
@@ -117,7 +121,7 @@ exports.completeJob = async (req, res) => {
     if (fixerUser) {
       const currentAvg = Number(fixerUser.averageRating) || 0;
       const currentTotal = Number(fixerUser.totalReviews) || 0;
-      const newRating = Number(rating) || 5;
+      const newRating = numericRating;
       
       const newTotal = currentTotal + 1;
       const newAvg = ((currentAvg * currentTotal) + newRating) / newTotal;
