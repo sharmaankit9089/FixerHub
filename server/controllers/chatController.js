@@ -70,6 +70,12 @@ const sendMessage = asyncHandler(async (req, res) => {
     return res.status(400).json({ message: "Invalid data passed into request" });
   }
 
+  const chat = await Chat.findById(chatId);
+  if (!chat) return res.status(404).json({ message: "Chat not found" });
+  if (!chat.members.some((m) => m.toString() === req.user._id.toString())) {
+    return res.status(403).json({ message: "Unauthorized" });
+  }
+
   var newMessage = {
     senderId: req.user._id,
     text: text,
@@ -100,6 +106,11 @@ const sendMessage = asyncHandler(async (req, res) => {
 // @access  Private
 const allMessages = asyncHandler(async (req, res) => {
   try {
+    const chat = await Chat.findById(req.params.chatId);
+    if (!chat) return res.status(404).json({ message: "Chat not found" });
+    if (!chat.members.some((m) => m.toString() === req.user._id.toString())) {
+      return res.status(403).json({ message: "Unauthorized" });
+    }
     const messages = await Message.find({ chatId: req.params.chatId })
       .populate("senderId", "name avatar role");
     res.json(messages);
