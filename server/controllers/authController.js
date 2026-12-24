@@ -82,12 +82,17 @@ exports.register = asyncHandler(async (req, res) => {
 exports.login = asyncHandler(async (req, res) => {
   // Normalize input data
   const email = req.body.email?.toLowerCase().trim();
+  if (!email) {
+    res.status(400);
+    throw new Error("Email is required");
+  }
   const password = req.body.password; // Don't trim password
   const role = req.body.role;
 
   console.log("Login Attempt:", { email, role });
 
-  const user = await User.findOne({ email: { $regex: new RegExp(`^${email}$`, "i") } });
+  const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const user = await User.findOne({ email: { $regex: new RegExp(`^${escapedEmail}$`, "i") } });
   
   if (!user) {
     console.log("User not found for email:", email);
