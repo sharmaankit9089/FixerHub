@@ -68,7 +68,10 @@ exports.getApplicationsForJob = async (req, res) => {
 exports.updateApplicationStatus = async (req, res) => {
   try {
     const { applicationId } = req.params;
-    const { status, counterQuote, counterMessage } = req.body;
+    const { status, counterQuote, counterMessage } = req.body || {};
+    if (!["accepted", "rejected", "counter-offered"].includes(status)) {
+      return res.status(400).json({ message: "Invalid application status" });
+    }
 
     const application = await Application.findById(applicationId).populate("job");
 
