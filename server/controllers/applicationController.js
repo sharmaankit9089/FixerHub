@@ -77,6 +77,10 @@ exports.updateApplicationStatus = async (req, res) => {
 
     if (!application) return res.status(404).json({ message: "Application not found" });
     if (application.job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
+    if (application.job.status !== "open") return res.status(400).json({ message: "Job is no longer open" });
+    if (!["pending", "counter-offered"].includes(application.status)) {
+      return res.status(400).json({ message: "Application can no longer be updated" });
+    }
 
     application.status = status;
 

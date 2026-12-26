@@ -26,7 +26,7 @@ test("updateApplicationStatus saves counter-offer fields for valid counter-offer
   let saved = false;
   const app = {
     status: "pending",
-    job: { customer: "cust-1" },
+    job: { customer: "cust-1", status: "open" },
     async save() { saved = true; },
   };
   t.mock.method(Application, "findById", () => ({
@@ -48,4 +48,37 @@ test("updateApplicationStatus saves counter-offer fields for valid counter-offer
   assert.equal(app.status, "counter-offered");
   assert.equal(app.counterQuote, 450);
   assert.equal(app.counterMessage, "Can we do 450?");
+});
+
+test("updateApplicationStatus rejects updates on closed jobs or finalized bids", async (t) => {
+  let currentApp;
+  t.mock.method(Application, "findById", () => ({
+    populate: async () => currentApp,
+  }));
+
+  for (const [jobStatus, appStatus, expected] of [
+    ["in-progress", "pending", /no longer open/],
+    ["completed", "pending", /no longer open/],
+    ["open", "accepted", /no longer be updated/],
+    ["open", "rejected", /no longer be updated/],
+  ]) {
+    let saved = false;
+    let jobSaved = false;
+    currentApp = {
+      status: appStatus,
+      job: { customer: "cust-1", status: jobStatus, async save() { jobSaved = true; } },
+      async save() { saved = true; },
+    };
+    const res = makeRes();
+    await updateApplicationStatus(
+      { params: { applicationId: "app-1" }, body: { status: "accepted" }, user: { _id: "cust-1" } },
+      res
+    );
+    assert.equal(res.code, 400);
+    assert.match(res.data.message, expected);
+    assert.equal(currentApp.status, appStatus);
+    assert.equal(currentApp.job.status, jobStatus);
+    assert.equal(saved, false);
+    assert.equal(jobSaved, false);
+  }
 });
