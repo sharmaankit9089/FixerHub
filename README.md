@@ -2,7 +2,7 @@
 
 > **A premium full-stack MERN marketplace** that seamlessly connects customers with nearby service professionals (fixers) through a controlled, interactive, and trust-based workflow.
 
----
+---.
 
 ## ✨ Key Features
 
