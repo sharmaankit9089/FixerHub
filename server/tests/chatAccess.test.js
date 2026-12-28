@@ -82,3 +82,23 @@ test("accessChat allows only the job customer and accepted fixer", async (t) => 
 
   assert.equal(findChat.mock.callCount(), 0);
 });
+
+test("sendMessage rejects missing, blank, or non-string text before DB lookup", async (t) => {
+  const lookup = t.mock.method(Chat, "findById", () => {
+    throw new Error("Unexpected chat lookup");
+  });
+
+  for (const body of [
+    undefined,
+    { chatId: "chat-1" },
+    { chatId: "chat-1", text: "   " },
+    { chatId: "chat-1", text: { bad: true } },
+    { text: "Hi" },
+  ]) {
+    const res = makeRes();
+    await sendMessage({ body, user: { _id: "user-a" } }, res);
+    assert.equal(res.code, 400);
+    assert.equal(res.data.message, "Invalid data passed into request");
+  }
+  assert.equal(lookup.mock.callCount(), 0);
+});

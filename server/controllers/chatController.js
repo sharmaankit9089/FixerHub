@@ -77,9 +77,10 @@ const fetchChats = asyncHandler(async (req, res) => {
 // @route   POST /api/chats/messages
 // @access  Private
 const sendMessage = asyncHandler(async (req, res) => {
-  const { chatId, text } = req.body;
+  const { chatId, text } = req.body || {};
+  const trimmedText = typeof text === "string" ? text.trim() : "";
 
-  if (!chatId || !text) {
+  if (!chatId || !trimmedText) {
     return res.status(400).json({ message: "Invalid data passed into request" });
   }
 
@@ -91,7 +92,7 @@ const sendMessage = asyncHandler(async (req, res) => {
 
   var newMessage = {
     senderId: req.user._id,
-    text: text,
+    text: trimmedText,
     chatId: chatId,
   };
 
