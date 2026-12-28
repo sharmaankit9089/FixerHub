@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Chat = require("../models/Chat");
 const Message = require("../models/Message");
-const { sendMessage, allMessages } = require("../controllers/chatController");
+const Job = require("../models/Job");
+const Application = require("../models/Application");
+const { accessChat, sendMessage, allMessages } = require("../controllers/chatController");
 
 const makeRes = () => ({
   status(code) { this.code = code; return this; },
@@ -49,4 +51,34 @@ test("allMessages returns messages for a chat member", async (t) => {
   await allMessages({ params: { chatId: "chat-1" }, user: { _id: "user-b" } }, res);
   assert.equal(res.code, undefined);
   assert.deepEqual(res.data, msgs);
+});
+
+test("accessChat allows only the job customer and accepted fixer", async (t) => {
+  const findChat = t.mock.method(Chat, "find", () => {
+    throw new Error("Unexpected chat lookup");
+  });
+  let currentJob = null;
+  let currentApp = null;
+  t.mock.method(Job, "findById", async () => currentJob);
+  t.mock.method(Application, "findOne", async () => currentApp);
+
+  const selfRes = makeRes();
+  await accessChat({ body: { userId: "cust-1", jobId: "job-1" }, user: { _id: "cust-1" } }, selfRes);
+  assert.equal(selfRes.code, 400);
+
+  const missingJobRes = makeRes();
+  await accessChat({ body: { userId: "fixer-1", jobId: "job-1" }, user: { _id: "cust-1" } }, missingJobRes);
+  assert.equal(missingJobRes.code, 404);
+
+  currentJob = { customer: "cust-1" };
+  currentApp = { fixer: "fixer-1", status: "accepted" };
+  const intruderRes = makeRes();
+  await accessChat({ body: { userId: "fixer-1", jobId: "job-1" }, user: { _id: "other-user" } }, intruderRes);
+  assert.equal(intruderRes.code, 403);
+
+  const wrongPeerRes = makeRes();
+  await accessChat({ body: { userId: "other-fixer", jobId: "job-1" }, user: { _id: "cust-1" } }, wrongPeerRes);
+  assert.equal(wrongPeerRes.code, 403);
+
+  assert.equal(findChat.mock.callCount(), 0);
 });

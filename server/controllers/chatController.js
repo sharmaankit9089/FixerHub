@@ -1,15 +1,28 @@
 const asyncHandler = require("express-async-handler");
 const Chat = require("../models/Chat");
 const Message = require("../models/Message");
+const Job = require("../models/Job");
+const Application = require("../models/Application");
 
 // @desc    Create or access a chat
 // @route   POST /api/chats
 // @access  Private
 const accessChat = asyncHandler(async (req, res) => {
-  const { userId, jobId } = req.body; // userId is the other user
+  const { userId, jobId } = req.body || {}; // userId is the other user
 
   if (!userId || !jobId) {
     return res.status(400).json({ message: "userId and jobId params are required" });
+  }
+  if (userId.toString() === req.user._id.toString()) {
+    return res.status(400).json({ message: "Cannot start a chat with yourself" });
+  }
+
+  const job = await Job.findById(jobId);
+  if (!job) return res.status(404).json({ message: "Job not found" });
+  const acceptedApp = await Application.findOne({ job: jobId, status: "accepted" });
+  const participants = acceptedApp ? [job.customer.toString(), acceptedApp.fixer.toString()] : [];
+  if (!participants.includes(req.user._id.toString()) || !participants.includes(userId.toString())) {
+    return res.status(403).json({ message: "Unauthorized" });
   }
 
   let isChat = await Chat.find({
