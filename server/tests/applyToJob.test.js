@@ -60,3 +60,24 @@ test("applyToJob resubmits a rejected bid and clears counter-offer fields", asyn
   assert.equal(rejectedApp.counterQuote, undefined);
   assert.equal(rejectedApp.counterMessage, undefined);
 });
+
+test("applyToJob rejects missing jobId, non-positive quote, or blank pitch before DB lookup", async (t) => {
+  const lookup = t.mock.method(Job, "findById", () => {
+    throw new Error("Unexpected database access");
+  });
+
+  for (const body of [
+    undefined,
+    { quote: 200, pitch: "Hi" },
+    { jobId: "job-1", quote: 0, pitch: "Hi" },
+    { jobId: "job-1", quote: -50, pitch: "Hi" },
+    { jobId: "job-1", quote: "abc", pitch: "Hi" },
+    { jobId: "job-1", quote: 200, pitch: "   " },
+  ]) {
+    const res = makeRes();
+    await applyToJob({ body, user: { _id: "fixer-1" } }, res);
+    assert.equal(res.code, 400);
+    assert.match(res.data.message, /positive quote/);
+  }
+  assert.equal(lookup.mock.callCount(), 0);
+});

@@ -6,7 +6,12 @@ const Review = require("../models/Review");
 
 exports.applyToJob = async (req, res) => {
   try {
-    const { jobId, quote, pitch } = req.body;
+    const { jobId, quote, pitch } = req.body || {};
+    const numericQuote = Number(quote);
+    const trimmedPitch = typeof pitch === "string" ? pitch.trim() : "";
+    if (!jobId || !Number.isFinite(numericQuote) || numericQuote <= 0 || !trimmedPitch) {
+      return res.status(400).json({ message: "Valid job, positive quote, and pitch are required." });
+    }
     const job = await Job.findById(jobId);
 
     if (!job || job.status !== "open") {
@@ -20,8 +25,8 @@ exports.applyToJob = async (req, res) => {
       if (existingApplication.status !== "rejected") {
         return res.status(400).json({ message: "You already have an active bid for this job." });
       }
-      existingApplication.quote = quote;
-      existingApplication.pitch = pitch;
+      existingApplication.quote = numericQuote;
+      existingApplication.pitch = trimmedPitch;
       existingApplication.status = "pending";
       
       // Agar pehle koi counter offer tha, toh use reset kar do
@@ -33,7 +38,7 @@ exports.applyToJob = async (req, res) => {
     }
 
     // Nayi bid
-    const newApplication = new Application({ job: jobId, fixer: req.user._id, quote, pitch });
+    const newApplication = new Application({ job: jobId, fixer: req.user._id, quote: numericQuote, pitch: trimmedPitch });
     await newApplication.save();
 
     // SOCKET NOTIFICATION: Customer ko batana hai ki naya bid aaya hai
