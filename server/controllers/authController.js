@@ -42,11 +42,17 @@ exports.sendOTP = asyncHandler(async (req, res) => {
 
 // @route POST /api/auth/register
 exports.register = asyncHandler(async (req, res) => {
-  const { name, password, role, profession, pincode, otp } = req.body;
-  const email = req.body.email?.toLowerCase().trim();
+  const { name, password, role, profession, pincode, otp } = req.body || {};
+  const email = req.body?.email?.toLowerCase().trim();
+  const normalizedOtp = typeof otp === "string" ? otp.trim() : "";
+
+  if (!email || !normalizedOtp) {
+    res.status(400);
+    throw new Error("Email and OTP are required");
+  }
 
   // Verify OTP First
-  const validOtp = await OTP.findOne({ email, otp });
+  const validOtp = await OTP.findOne({ email, otp: normalizedOtp });
   if (!validOtp) {
     res.status(400);
     throw new Error("Invalid or Expired OTP");
