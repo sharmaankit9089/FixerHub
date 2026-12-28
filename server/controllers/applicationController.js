@@ -77,6 +77,10 @@ exports.updateApplicationStatus = async (req, res) => {
     if (!["accepted", "rejected", "counter-offered"].includes(status)) {
       return res.status(400).json({ message: "Invalid application status" });
     }
+    const numericCounterQuote = status === "counter-offered" ? Number(counterQuote) : undefined;
+    if (status === "counter-offered" && (!Number.isFinite(numericCounterQuote) || numericCounterQuote <= 0)) {
+      return res.status(400).json({ message: "Counter offer quote must be a positive number" });
+    }
 
     const application = await Application.findById(applicationId).populate("job");
 
@@ -91,7 +95,7 @@ exports.updateApplicationStatus = async (req, res) => {
 
     // Agar customer ne counter offer diya hai
     if (status === "counter-offered") {
-      application.counterQuote = counterQuote;
+      application.counterQuote = numericCounterQuote;
       application.counterMessage = counterMessage;
     }
 

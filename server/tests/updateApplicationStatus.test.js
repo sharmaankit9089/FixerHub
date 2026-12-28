@@ -82,3 +82,20 @@ test("updateApplicationStatus rejects updates on closed jobs or finalized bids",
     assert.equal(jobSaved, false);
   }
 });
+
+test("updateApplicationStatus rejects non-positive counterQuote before DB lookup", async (t) => {
+  const lookup = t.mock.method(Application, "findById", () => {
+    throw new Error("Unexpected database access");
+  });
+
+  for (const counterQuote of [undefined, null, "", 0, -50, "abc"]) {
+    const res = makeRes();
+    await updateApplicationStatus(
+      { params: { applicationId: "app-1" }, body: { status: "counter-offered", counterQuote }, user: { _id: "cust-1" } },
+      res
+    );
+    assert.equal(res.code, 400);
+    assert.match(res.data.message, /positive number/);
+  }
+  assert.equal(lookup.mock.callCount(), 0);
+});
