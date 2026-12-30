@@ -15,7 +15,12 @@ const transporter = nodemailer.createTransport({
 
 // @route POST /api/auth/send-otp
 exports.sendOTP = asyncHandler(async (req, res) => {
-  const email = req.body.email?.toLowerCase().trim();
+  const rawEmail = req.body?.email;
+  const email = typeof rawEmail === "string" ? rawEmail.toLowerCase().trim() : "";
+  if (!email) {
+    res.status(400);
+    throw new Error("Email is required");
+  }
   const otp = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit OTP
 
   try {

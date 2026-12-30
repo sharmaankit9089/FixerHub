@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const OTP = require("../models/OTP");
-const { register } = require("../controllers/authController");
+const { sendOTP, register } = require("../controllers/authController");
 
 const makeRes = () => ({
   statusCode: 200,
@@ -26,4 +26,17 @@ test("register rejects missing, blank, or non-string OTP before querying DB", as
     assert.equal(res.statusCode, 400);
   }
   assert.equal(lookup.mock.callCount(), 0);
+});
+
+test("sendOTP rejects missing, blank, or non-string email before storing OTP", async (t) => {
+  const upsert = t.mock.method(OTP, "findOneAndUpdate", () => {
+    throw new Error("Unexpected OTP write");
+  });
+
+  for (const body of [undefined, {}, { email: "   " }, { email: { $ne: "" } }, { email: ["a@b.com"] }]) {
+    const res = makeRes();
+    await assert.rejects(() => sendOTP({ body }, res), /Email is required/);
+    assert.equal(res.statusCode, 400);
+  }
+  assert.equal(upsert.mock.callCount(), 0);
 });
