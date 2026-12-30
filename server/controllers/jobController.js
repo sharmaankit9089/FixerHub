@@ -71,7 +71,14 @@ exports.getAvailableJobs = async (req, res) => {
 exports.updateJob = async (req, res) => {
   try {
     const { jobId } = req.params;
-    const { title, description, budget, professionRequired, pincode } = req.body;
+    const { title, description, budget, professionRequired, pincode } = req.body || {};
+    let numericBudget;
+    if (budget !== undefined) {
+      numericBudget = Number(budget);
+      if (!Number.isFinite(numericBudget) || numericBudget <= 0) {
+        return res.status(400).json({ message: "Budget must be a positive number" });
+      }
+    }
     const job = await Job.findById(jobId);
     if (!job) return res.status(404).json({ message: "Job not found" });
     if (job.customer.toString() !== req.user._id.toString()) return res.status(403).json({ message: "Unauthorized" });
@@ -79,7 +86,7 @@ exports.updateJob = async (req, res) => {
 
     job.title = title || job.title;
     job.description = description || job.description;
-    job.budget = budget || job.budget;
+    job.budget = numericBudget ?? job.budget;
     job.professionRequired = professionRequired || job.professionRequired;
     job.pincode = pincode || job.pincode;
     
