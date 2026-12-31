@@ -5,14 +5,22 @@ const User = require("../models/User");
 
 exports.createJob = async (req, res) => {
   try {
-    const { title, description, budget, professionRequired, pincode, image } = req.body;
+    const { title, description, budget, professionRequired, pincode, image } = req.body || {};
+    const trimmedTitle = typeof title === "string" ? title.trim() : "";
+    const trimmedDescription = typeof description === "string" ? description.trim() : "";
+    const trimmedProfession = typeof professionRequired === "string" ? professionRequired.trim() : "";
+    const trimmedPincode = typeof pincode === "string" ? pincode.trim() : "";
+    const numericBudget = Number(budget);
+    if (!trimmedTitle || !trimmedDescription || !trimmedProfession || !trimmedPincode || !Number.isFinite(numericBudget) || numericBudget <= 0) {
+      return res.status(400).json({ message: "Valid title, description, profession, pincode, and positive budget are required" });
+    }
     const job = new Job({
       customer: req.user._id,
-      title,
-      description,
-      budget,
-      professionRequired,
-      pincode,
+      title: trimmedTitle,
+      description: trimmedDescription,
+      budget: numericBudget,
+      professionRequired: trimmedProfession,
+      pincode: trimmedPincode,
       image,
     });
     await job.save();
